@@ -1,0 +1,9 @@
+<Layout title="Kit Langton | Blood Institute" about="A thank-you to Kit Langton.">
+  <article class="card">
+    <h1>Kit Langton</h1>
+    <p>Kit made <a href="https://effect.institute">effect.institute</a>, a set of interactive lessons about the Effect library.</p>
+    <p>His lessons gave us the idea for this site, and its name.</p>
+    <p>You found this page by typing his name. The front page has a second heart for him.</p>
+    <p><a class="cta" href="/?guest=kit">See both hearts</a></p>
+  </article>
+</Layout>

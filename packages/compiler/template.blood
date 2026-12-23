@@ -1,0 +1,359 @@
+/// The `.blastro` format: an optional `---` block of Blood, then HTML with `{expressions}`.
+namespace blastro.compiler
+
+@derive(Copy, Eq)
+pub enum Kind { Page, Component, Island }
+
+pub struct Unit {
+    /// `ui.Card`: the component's name in templates and in the generated Blood.
+    pub name: str
+    pub kind: Kind
+    pub code: str
+    pub css: str
+    /// For line `i` of `code`, the template line it came from, or 0 for glue.
+    pub lines: Vec<u64>
+    pub scope: str
+}
+
+struct Gen {
+    src: str
+    name: str
+    kind: Kind
+    scope: str
+    scoped: bool
+    out: str
+    lines: Vec<u64>
+    css: str
+    raw: str
+    raw_line: u64
+    events: Vec<str>
+    depth: u64
+}
+
+/// One prop: `title: str` or `size: u64 = 3`.
+struct Field { name: str, ty: str, fallback: str }
+
+const VOID: [str; 13] = ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]
+
+/// Compiles one file. `name` is a capitalised identifier such as `Card` or `PageIndex`.
+pub fn compile(name: str, kind: Kind, src: str) -> Unit fails { Fault } {
+    let g = Gen {
+        src: src.clone(), name: name.clone(), kind, scope: scope_of(name), scoped: src.contains("<style"),
+        out: "", lines: [], css: "", raw: "", raw_line: 0, events: [], depth: 0,
+    }
+    let head = front_matter(src)?
+    let block = src[head.0..head.1].clone()
+    let block_line = line_at(src, head.0)
+    let fields: Vec<Field> = []
+    let rest = take_block(src, head.0, block, if kind == .Island { "state" } else { "props" }, mut fields)?
+    line(mut g, if kind == .Island { "namespace islands" } else { "namespace site" }, 0)
+    if kind == .Island { island_open(mut g, fields, rest, block_line)? } else { component_open(mut g, fields, rest, block_line) }
+    let end = nodes(mut g, head.2, "")?
+    if end < src.len() { fail fault_at(src, end, "this closing tag has no opening tag", "Remove it, or open the element first.") }
+    flush(mut g)
+    line(mut g, "}", 0)
+    if kind == .Island { island_close(mut g) }
+    let Gen { out, css, lines, scope, .. } = g
+    let styled = scope_css(css, scope)
+    Unit { name: name.clone(), kind, code: out, css: styled, lines, scope }
+}
+
+/// Where the `---` block's inside starts and ends, and where the markup starts.
+priv fn front_matter(src: str) -> (u64, u64, u64) fails { Fault } {
+    let i = skip_space(src, 0)
+    if !at_text(src, i, "---") { return (0, 0, 0) }
+    let from = i + 3
+    let to = seek(src, from, "\n---")
+    if to >= src.len() { fail fault_at(src, i, "this `---` block is never closed", "Add a line with only `---` after the Blood code.") }
+    (from, to, to + 4)
+}
+
+/// Reads `props { .. }` or `state { .. }` out of the Blood block, and returns the block with those
+/// bytes blanked, so every later line keeps its number.
+priv fn take_block(src: str, base: u64, block: str, word: str, mut fields: Vec<Field>) -> str fails { Fault } {
+    let i: u64 = 0
+    while i < block.len() {
+        let start = skip_space(block, i)
+        if at_text(block, start, word) {
+            let open = skip_space(block, start + word.len())
+            if open < block.len() && block.byte(open) == '{' {
+                let close = close_brace(src, base + open)? - base
+                read_fields(src, base + open + 1, base + close, mut fields)?
+                let out: str = block[0..start].clone()
+                for j in start..close + 1 { if block.byte(j) == '\n' { out.push("\n") } }
+                out.push(block[close + 1..block.len()])
+                return out
+            }
+        }
+        i = seek(block, start, "\n") + 1
+    }
+    block.clone()
+}
+
+priv fn read_fields(src: str, from: u64, to: u64, mut fields: Vec<Field>) fails { Fault } {
+    let start = from
+    let depth: u64 = 0
+    let i = from
+    while i <= to {
+        let c: u8 = if i < to { src.byte(i) } else { ',' }
+        if c == '"' && i < to { i = close_quote(src, i)? + 1; continue }
+        if c == '(' || c == '<' || c == '[' || c == '{' { depth += 1 }
+        if (c == ')' || c == '>' || c == ']' || c == '}') && depth > 0 { depth -= 1 }
+        if (c == ',' || c == '\n' || i == to) && depth == 0 {
+            let text = src[start..i].trim()
+            if !text.is_empty() && !text.starts_with("//") { fields.push(field(src, start, text)?) }
+            start = i + 1
+        }
+        i += 1
+    }
+}
+
+priv fn field(src: str, at: u64, text: str) -> Field fails { Fault } {
+    let colon = seek(text, 0, ":")
+    if colon == text.len() { fail fault_at(src, skip_space(src, at), "`$text` has no type", "Write `name: str`, or `name: u64 = 1` for a default.") }
+    let eq = seek(text, colon, " = ")
+    Field {
+        name: text[0..colon].trim().clone(),
+        ty: text[colon + 1..eq].trim().clone(),
+        fallback: if eq < text.len() { text[eq + 3..text.len()].trim().clone() } else { "" },
+    }
+}
+
+priv fn component_open(mut g: Gen, fields: Vec<Field>, rest: str, at: u64) {
+    let name = g.name.clone()
+    record(mut g, "${name}Props", fields, "")
+    line(mut g, "pub fn ${name}(mut out: blastro.Html, props: ${name}Props, slot: str) needs { blastro.Site } {", 0)
+    for f in fields { line(mut g, "let ${f.name} = props.${f.name}", 0) }
+    blood(mut g, rest, at)
+}
+
+priv fn record(mut g: Gen, name: str, fields: Vec<Field>, derives: str) {
+    if !derives.is_empty() { line(mut g, derives, 0) }
+    line(mut g, "pub struct $name {", 0)
+    for f in fields { line(mut g, "pub ${f.name}: ${f.ty}${if f.fallback.is_empty() { "" } else { " = ${f.fallback}" }}", 0) }
+    line(mut g, "}", 0)
+}
+
+/// Copies author code through, each line keeping its own number.
+priv fn blood(mut g: Gen, code: str, first: u64) {
+    let n = first
+    for l in code.lines() { line(mut g, l, n); n += 1 }
+}
+
+priv fn line(mut g: Gen, text: str, from: u64) {
+    g.out.push(text)
+    g.out.push("\n")
+    g.lines.push(from)
+}
+
+/// Markup gathers here, so a run of static HTML is one write.
+priv fn html(mut g: Gen, text: str, at: u64) {
+    if g.raw.is_empty() { g.raw_line = line_at(g.src, at) }
+    g.raw.push(text)
+}
+
+priv fn flush(mut g: Gen) {
+    if g.raw.is_empty() { return }
+    let text = "out.raw(\"${literal(g.raw)}\")"
+    let from = g.raw_line
+    g.raw = ""
+    line(mut g, text, from)
+}
+
+priv fn emit(mut g: Gen, text: str, at: u64) {
+    flush(mut g)
+    let from = line_at(g.src, at)
+    line(mut g, text, from)
+}
+
+/// Compiles siblings until `</closing>`, a `{/..}` or `{:..}` marker, or the end. Returns where it stopped.
+priv fn nodes(mut g: Gen, from: u64, closing: str) -> u64 fails { Fault } {
+    let i = from
+    while i < g.src.len() {
+        if at_text(g.src, i, "</") || at_text(g.src, i, "{/") || at_text(g.src, i, "{:") { return i }
+        if at_text(g.src, i, "<!--") { i = std.num.min(seek(g.src, i, "-->") + 3, g.src.len()); continue }
+        let c = g.src.byte(i)
+        if c == '<' && i + 1 < g.src.len() && (is_alpha(g.src.byte(i + 1)) || g.src.byte(i + 1) == '!') {
+            i = element(mut g, i)?
+        } else if c == '{' {
+            i = braces(mut g, i)?
+        } else {
+            let start = i
+            while i < g.src.len() && g.src.byte(i) != '<' && g.src.byte(i) != '{' { i += 1 }
+            if i == start { i += 1 }
+            let text = g.src[start..i].clone()
+            html(mut g, text, start)
+        }
+    }
+    if !closing.is_empty() { fail fault_at(g.src, from, "`$closing` is never closed", "Add its closing tag.") }
+    i
+}
+
+/// `{expr}`, `{@html expr}`, `{#if}`, `{#for}` and `{#let}`.
+priv fn braces(mut g: Gen, open: u64) -> u64 fails { Fault } {
+    let close = close_brace(g.src, open)?
+    let body = g.src[open + 1..close].trim().clone()
+    if body.is_empty() || body.starts_with("//") { return close + 1 }
+    if body.starts_with("@html ") { emit(mut g, "out.raw(${body[6..body.len()]})", open); return close + 1 }
+    if body.starts_with("#let ") { emit(mut g, body[1..body.len()], open); return close + 1 }
+    if body.starts_with("#for ") {
+        emit(mut g, "${body[1..body.len()]} {", open)
+        let end = nodes(mut g, close + 1, "")?
+        let after = expect_marker(g.src, end, "{/for}", open, "{#for}")?
+        emit(mut g, "}", end)
+        return after
+    }
+    if body.starts_with("#if ") { return branch(mut g, open, close, body[1..body.len()].clone()) ? }
+    if body.starts_with("#") { fail fault_at(g.src, open, "there is no `{${body.clone()}}` block", "Use `{#if ..}`, `{#for x in xs}` or `{#let x = ..}`.") }
+    emit(mut g, "out.show($body)", open)
+    close + 1
+}
+
+priv fn branch(mut g: Gen, open: u64, close: u64, cond: str) -> u64 fails { Fault } {
+    emit(mut g, "$cond {", open)
+    let at = nodes(mut g, close + 1, "")?
+    while at_text(g.src, at, "{:else") {
+        let end = close_brace(g.src, at)?
+        let word = g.src[at + 2..end].trim().clone()
+        emit(mut g, "} $word {", at)
+        at = nodes(mut g, end + 1, "")?
+    }
+    let after = expect_marker(g.src, at, "{/if}", open, "{#if}")?
+    emit(mut g, "}", at)
+    after
+}
+
+priv fn expect_marker(src: str, at: u64, want: str, open: u64, what: str) -> u64 fails { Fault } {
+    if at_text(src, at, want) { return at + want.len() }
+    fail fault_at(src, open, "this `$what` block is never closed", "Add `$want` after its contents.")
+}
+
+struct Attr { name: str, value: str, dynamic: bool, bare: bool, at: u64 }
+
+priv fn element(mut g: Gen, open: u64) -> u64 fails { Fault } {
+    let i = open + 1
+    if g.src.byte(i) == '!' { i += 1 }
+    while i < g.src.len() && is_name(g.src.byte(i)) { i += 1 }
+    let tag = g.src[open + 1..i].clone()
+    let attrs: Vec<Attr> = []
+    let stopped = attributes(g.src, i, open, mut attrs)?
+    let selfclosed = g.src.byte(stopped) == '/'
+    i = if selfclosed { stopped + 2 } else { stopped + 1 }
+    if tag == "slot" {
+        emit(mut g, "out.raw(slot)", open)
+        return if selfclosed { i } else { closing(g.src, i, "slot", open)? }
+    }
+    if tag == "style" || tag == "script" { return verbatim(mut g, tag, attrs, open, i)? }
+    if tag.byte(0) >= 'A' && tag.byte(0) <= 'Z' { return component(mut g, tag, attrs, open, i, selfclosed)? }
+    html(mut g, "<$tag", open)
+    if g.scoped && tag != "html" && tag != "head" && !tag.starts_with("!") { let mark = " b-${g.scope}"; html(mut g, mark, open) }
+    for a in attrs { attribute(mut g, a)? }
+    html(mut g, ">", open)
+    if selfclosed && !is_void(tag) { html(mut g, "</$tag>", open); return i }
+    if is_void(tag) || tag.starts_with("!") { return i }
+    let end = nodes(mut g, i, "<$tag>")?
+    let after = closing(g.src, end, tag, open)?
+    html(mut g, "</$tag>", end)
+    after
+}
+
+priv fn is_void(tag: str) -> bool {
+    for v in VOID { if v == tag { return true } }
+    false
+}
+
+priv fn closing(src: str, at: u64, tag: str, open: u64) -> u64 fails { Fault } {
+    let want = "</$tag"
+    if at_text(src, at, want) {
+        let i = skip_space(src, at + want.len())
+        if i < src.len() && src.byte(i) == '>' { return i + 1 }
+    }
+    fail fault_at(src, open, "`<$tag>` is never closed", "Add `</$tag>` before its parent closes.")
+}
+
+/// `<style>` leaves the page for the stylesheet; `<script>` stays exactly as written.
+priv fn verbatim(mut g: Gen, tag: str, attrs: Vec<Attr>, open: u64, from: u64) -> u64 fails { Fault } {
+    let end = seek(g.src, from, "</$tag>")
+    if end >= g.src.len() { fail fault_at(g.src, open, "`<$tag>` is never closed", "Add `</$tag>`.") }
+    let body = g.src[from..end].clone()
+    if tag == "style" { g.css.push(body); return end + 8 }
+    html(mut g, "<script", open)
+    for a in attrs { attribute(mut g, a)? }
+    html(mut g, ">$body</script>", open)
+    end + 9
+}
+
+/// Reads attributes from `from` and returns the index of the tag's `>` or `/>`.
+priv fn attributes(src: str, from: u64, open: u64, mut out: Vec<Attr>) -> u64 fails { Fault } {
+    let i = skip_space(src, from)
+    while i < src.len() && src.byte(i) != '>' && !at_text(src, i, "/>") {
+        let at = i
+        while i < src.len() && !is_space(src.byte(i)) && src.byte(i) != '=' && src.byte(i) != '>' && !at_text(src, i, "/>") { i += 1 }
+        let name = src[at..i].clone()
+        if name.is_empty() { fail fault_at(src, at, "an attribute name was expected here", "Write `name=\"value\"` or `name={expression}`.") }
+        if i >= src.len() || src.byte(i) != '=' {
+            out.push(Attr { name, value: "", dynamic: false, bare: true, at })
+        } else if at_text(src, i, "={") {
+            let end = close_brace(src, i + 1)?
+            out.push(Attr { name, value: src[i + 2..end].trim().clone(), dynamic: true, bare: false, at })
+            i = end + 1
+        } else if at_text(src, i, "=\"") {
+            let end = seek(src, i + 2, "\"")
+            if seek(src, i + 2, "{") < end { fail fault_at(src, at, "`{` in a quoted value isn't an expression", "Write `$name={\"text $${value}\"}`.") }
+            out.push(Attr { name, value: src[i + 2..end].clone(), dynamic: false, bare: false, at })
+            i = end + 1
+        } else {
+            fail fault_at(src, i, "`$name` needs a quoted or braced value", "Write `$name=\"..\"` or `$name={..}`.")
+        }
+        i = skip_space(src, i)
+    }
+    if i >= src.len() { fail fault_at(src, open, "this tag is never closed", "Add `>`.") }
+    i
+}
+
+/// `?name={bool}` is there or not, `class:name={bool}` toggles a class, `on:event={Msg}` sends one.
+priv fn attribute(mut g: Gen, a: Attr) fails { Fault } {
+    if a.name.starts_with("on:") { return event(mut g, a)? }
+    if a.name.starts_with("?") {
+        emit(mut g, "if ${a.value} { out.raw(\" ${a.name[1..a.name.len()]}\") }", a.at)
+        return
+    }
+    if a.bare { html(mut g, " ${a.name}", a.at); return }
+    if !a.dynamic { html(mut g, " ${a.name}=\"${a.value}\"", a.at); return }
+    emit(mut g, "out.attr(\"${a.name}\", ${a.value})", a.at)
+}
+
+priv fn event(mut g: Gen, a: Attr) fails { Fault } {
+    if g.kind != .Island { fail fault_at(g.src, a.at, "`${a.name}` only works in an island", "Move this element into a `.island.blastro` file.") }
+    let name = a.name[3..a.name.len()].clone()
+    emit(mut g, "out.event(\"$name\", std.json.encode(${g.name}Msg${a.value}))", a.at)
+}
+
+/// `<Card title="x">..</Card>`: a typed call. `<Counter client:visible/>` wraps an island.
+priv fn component(mut g: Gen, tag: str, attrs: Vec<Attr>, open: u64, from: u64, selfclosed: bool) -> u64 fails { Fault } {
+    let when = ""
+    let props: str = ""
+    for a in attrs {
+        if a.name.starts_with("client:") { when = a.name[7..a.name.len()].clone(); continue }
+        if !props.is_empty() { props.push(", ") }
+        let value = if a.dynamic { a.value.clone() } else if a.bare { "true" } else { "\"${literal(a.value)}\"" }
+        props.push("${a.name}: $value")
+    }
+    if !when.is_empty() {
+        if when != "load" && when != "idle" && when != "visible" { fail fault_at(g.src, open, "`client:$when` is not a loading mode", "Use `client:load`, `client:idle` or `client:visible`.") }
+        emit(mut g, "islands.${tag}_mount(mut out, islands.${tag}State { $props }, \"$when\")", open)
+        return if selfclosed { from } else { closing(g.src, from, tag, open)? }
+    }
+    g.depth += 1
+    let slot = "slot_${g.depth}"
+    if selfclosed {
+        emit(mut g, "$tag(mut out, ${tag}Props { $props }, \"\")", open)
+        return from
+    }
+    emit(mut g, "let ${slot}_outer = std.mem.replace(mut out, blastro.Html.new())", open)
+    let end = nodes(mut g, from, "<$tag>")?
+    let after = closing(g.src, end, tag, open)?
+    emit(mut g, "let $slot = std.mem.replace(mut out, move ${slot}_outer).finish()", end)
+    emit(mut g, "$tag(mut out, ${tag}Props { $props }, $slot)", open)
+    after
+}

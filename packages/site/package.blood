@@ -1,0 +1,10 @@
+/// `blastro.site`: reads content from disk and writes finished pages.
+Package {
+    name: "blastro.site"
+    deps: [
+        Dep { name: "blastro" }
+        Dep { name: "md", source: .Blood }
+        Dep { name: "syntax", source: .Blood }
+    ]
+    caps: [.Fs]
+}

@@ -1,0 +1,70 @@
+name: deploy
+
+# Tests Blastro, builds The Blood Institute with it, and publishes blood.institute.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  BLOOD_VERSION: "0.0.19"
+
+jobs:
+  deploy:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Clang and wasm-ld
+        run: sudo apt-get update -q && sudo apt-get install -qy clang lld
+
+      - name: Install Blood
+        run: |
+          curl -fsSLO --retry 3 "https://raw.githubusercontent.com/anomalyco/blood/v$BLOOD_VERSION/tools/install/install.sh"
+          sh install.sh --version "$BLOOD_VERSION"
+          rm install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+      - name: Test
+        run: |
+          blood pkg fetch
+          blood test packages/compiler packages/runtime packages/site
+
+      - name: Build
+        run: |
+          blood build blastro.cli.main -o build/blastro
+          ./build/blastro build site
+
+      - name: Publish blood.institute
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        working-directory: site
+        run: npx --yes wrangler@4.177.0 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Check the live site
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        working-directory: site/dist
+        run: |
+          for try in $(seq 1 12); do
+            stale=0
+            while read -r file; do
+              page="${file%index.html}"
+              curl -fsS "https://blood.institute/$page" | cmp -s - "$file" || { echo "not live yet: /$page"; stale=1; }
+            done < <(find . -type f ! -name _headers ! -name 404.html -printf '%P\n')
+            [ "$stale" = 0 ] && exit 0
+            sleep 10
+          done
+          exit 1

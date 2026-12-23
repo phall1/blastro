@@ -1,0 +1,62 @@
+---
+state { mode: u64 = 0, broken: bool = true, t: u64 = 0, going: bool = false }
+
+@derive(std.Json)
+enum Msg { Go(u64), Repair, Tick }
+
+// Time runs in steps of 10 ms.
+fn on(mut s: State, msg: Msg) {
+    match msg {
+        .Go(mode) => { s.mode = mode; s.t = 0; s.going = true }
+        .Repair => { s.broken = !s.broken; s.mode = 0; s.t = 0; s.going = false }
+        .Tick => { s.t += 1; if s.t >= stop(s) { s.going = false } }
+    }
+}
+
+const SERVERS: [str; 3] = ["us", "eu", "asia"]
+const ENDS: [u64; 3] = [22, 34, 14]
+const ENDINGS: [str; 4] = ["race_ok", "all", "race", "race_ok"]
+
+fn stop(s: State) -> u64 {
+    if s.broken { if s.mode == 3 { 22 } else { 14 } } else if s.mode == 1 { 34 } else { 14 }
+}
+
+fn fate(s: State, i: u64) -> str {
+    if s.mode == 0 { return "not started" }
+    if s.t >= ENDS[i] { return if i == 2 && s.broken { "failed at 140 ms" } else { "finished at ${ENDS[i] * 10} ms" } }
+    if s.going { "running" } else { "cancelled at ${s.t * 10} ms" }
+}
+
+fn kind(s: State, i: u64) -> str {
+    if s.mode == 0 { "idle" } else if s.t >= ENDS[i] { if i == 2 && s.broken { "failed" } else { "done" } } else if s.going { "running" } else { "cancelled" }
+}
+
+fn width(s: State, i: u64) -> str { "width:${std.num.min<u64>(s.t, ENDS[i]) * 100 / 34}%" }
+
+fn verdict(s: State) -> str {
+    if s.mode == 0 { return "Press a word to start all three requests." }
+    if s.going { return "${s.t * 10} ms" }
+    match (s.mode, s.broken) {
+        (1, true) => "all fails at 140 ms, because one request failed."
+        (1, false) => "all returns three files at 340 ms."
+        (2, true) => "race fails at 140 ms, because the first request to finish had failed."
+        (3, true) => "race_ok returns the file from us at 220 ms."
+        (_, _) => "${ENDINGS[s.mode]} returns the file from asia at 140 ms."
+    }
+}
+---
+<div class="rig">
+  {#if s.going}<i hidden on:every-60={.Tick}></i>{/if}
+  <label class="switch"><input type="checkbox" ?checked={s.broken} on:change={.Repair}> the Asia server is broken</label>
+  <div class="tabs">
+    {#for m in 1..4u64}<button ?data-on={s.mode == m} on:click={.Go(m)}>{ENDINGS[m]}</button>{/for}
+  </div>
+  <ol class="code">
+    <li data-hot><code>{@html paint(if s.mode == 1 { "let files = all {" } else { "let file = ${ENDINGS[s.mode]} {" })}</code></li>
+    {#for i in 0..3u64}
+      <li class="lane" data-fate={kind(s, i)}><code>{@html paint("    fetch(\"${SERVERS[i]}\")?,")}</code><i><b style={width(s, i)}></b></i><em>{fate(s, i)}</em></li>
+    {/for}
+    <li><code>&#125;</code></li>
+  </ol>
+  <div class="out" ?data-no={s.mode > 0 && !s.going && s.broken && s.mode < 3} role="status"><p>{verdict(s)}</p></div>
+</div>

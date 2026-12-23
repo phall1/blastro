@@ -1,0 +1,18 @@
+---
+state { n: i64 = 0 }
+
+@derive(std.Json)
+enum Msg { Less, More }
+
+fn on(mut s: State, msg: Msg) {
+    match msg {
+        .Less => s.n -= 1
+        .More => s.n += 1
+    }
+}
+---
+<p>
+  <button on:click={.Less}>-</button>
+  <output>{s.n}</output>
+  <button on:click={.More}>+</button>
+</p>

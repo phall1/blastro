@@ -1,0 +1,96 @@
+/// Scoped styles: every selector in a component's `<style>` only matches that component's elements.
+namespace blastro.compiler
+
+/// `css` with `[b-SCOPE]` on each selector. `:global(x)` opts a selector out, and the steps of
+/// `@keyframes` and the bodies of `@font-face` and `@property` pass through untouched.
+pub fn scope_css(css: str, scope: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(css.len() * 2)
+    rules(css, 0, css.len(), scope, mut out)
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+priv fn rules(css: str, from: u64, to: u64, scope: str, mut out: std.bytes.Bytes) {
+    let i = from
+    while i < to {
+        i = skip_space(css, i)
+        if i >= to { return }
+        if at_text(css, i, "/*") { i = std.num.min(seek(css, i, "*/") + 2, to); continue }
+        let head = i
+        while i < to && css.byte(i) != '{' && css.byte(i) != ';' { i = css_step(css, i) }
+        let i = std.num.min(i, to)
+        if i >= to || css.byte(i) == ';' {
+            out.push_str(css[head..i].trim())
+            out.push_byte(';')
+            rules(css, i + 1, to, scope, mut out)
+            return
+        }
+        let end = css_close(css, i, to)
+        let prelude = css[head..i].trim()
+        let nests = prelude.starts_with("@media") || prelude.starts_with("@supports") || prelude.starts_with("@container") || prelude.starts_with("@layer")
+        if prelude.starts_with("@") { out.push_str(prelude) } else { selectors(prelude, scope, mut out) }
+        out.push_byte('{')
+        if nests { rules(css, i + 1, end, scope, mut out) } else { out.push_str(css[i + 1..end].trim()) }
+        out.push_byte('}')
+        rules(css, end + 1, to, scope, mut out)
+        return
+    }
+}
+
+/// The next index worth looking at: past a whole string when `i` opens one.
+priv fn css_step(css: str, i: u64) -> u64 {
+    let c = css.byte(i)
+    if c != '"' && c != '\'' { return i + 1 }
+    let j = i + 1
+    while j < css.len() && css.byte(j) != c { if css.byte(j) == '\\' { j += 1 }; j += 1 }
+    j + 1
+}
+
+priv fn css_close(css: str, open: u64, to: u64) -> u64 {
+    let depth: u64 = 0
+    let i = open
+    while i < to {
+        if css.byte(i) == '{' { depth += 1 }
+        if css.byte(i) == '}' { depth -= 1; if depth == 0 { return i } }
+        i = css_step(css, i)
+    }
+    to
+}
+
+/// Splits `list` on its top-level commas and scopes each selector.
+priv fn selectors(list: str, scope: str, mut out: std.bytes.Bytes) {
+    let depth: u64 = 0
+    let from: u64 = 0
+    for i in 0..list.len() {
+        let c = list.byte(i)
+        if c == '(' || c == '[' { depth += 1 }
+        if (c == ')' || c == ']') && depth > 0 { depth -= 1 }
+        if c == ',' && depth == 0 {
+            selector(list[from..i].trim(), scope, mut out)
+            out.push_byte(',')
+            from = i + 1
+        }
+    }
+    selector(list[from..list.len()].trim(), scope, mut out)
+}
+
+/// Scopes the last compound of `sel`, before any pseudo-class or pseudo-element on it.
+priv fn selector(sel: str, scope: str, mut out: std.bytes.Bytes) {
+    if sel.starts_with(":global(") && sel.ends_with(")") {
+        out.push_str(sel[8..sel.len() - 1])
+        return
+    }
+    let depth: u64 = 0
+    let at = sel.len()
+    let start: u64 = 0
+    for i in 0..sel.len() {
+        let c = sel.byte(i)
+        if c == '(' || c == '[' { depth += 1 }
+        if (c == ')' || c == ']') && depth > 0 { depth -= 1; continue }
+        if depth > 0 { continue }
+        if is_space(c) || c == '>' || c == '+' || c == '~' { start = i + 1; at = sel.len() }
+        if c == ':' && at == sel.len() && i >= start { at = i }
+    }
+    out.push_str(sel[0..at])
+    out.push_str("[b-$scope]")
+    out.push_str(sel[at..sel.len()])
+}

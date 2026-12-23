@@ -1,0 +1,18 @@
+---
+props { title: str }
+---
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>{title}</title>
+</head>
+<body>
+  <nav><a href="/">Home</a></nav>
+  <main><slot/></main>
+</body>
+</html>
+<style>
+  nav { padding: 1rem 0 }
+  main { max-width: 40rem }
+</style>

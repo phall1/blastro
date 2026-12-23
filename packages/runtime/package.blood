@@ -1,0 +1,5 @@
+/// `blastro`: what generated components call. Small and pure, because islands ship it to the browser.
+Package {
+    name: "blastro"
+    caps: []
+}

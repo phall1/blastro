@@ -1,0 +1,87 @@
+---
+state { fixed: bool = false, at: Shop = Shop { sold: 0, ada: 0, bo: 0 }, log: Vec<str> = [], checked: bool = false }
+
+@derive(std.Json)
+enum Msg { Step(u64), Fix, Check, Restart }
+
+// A buyer is 0 before looking, 1 after seeing a free seat, 2 with a ticket, 3 turned away.
+@derive(Copy, Eq, std.Json)
+struct Shop { sold: u64, ada: u64, bo: u64 }
+
+const STEPS: [str; 4] = ["Ada looks", "Ada pays", "Bo looks", "Bo pays"]
+
+fn on(mut s: State, msg: Msg) {
+    match msg {
+        .Step(n) => if after(s.at, n, s.fixed) is .Some(next) { s.at = next; s.log.push(STEPS[n].clone()); s.checked = false }
+        .Fix => { s.fixed = !s.fixed; restart(mut s) }
+        .Check => { restart(mut s); s.checked = true }
+        .Restart => restart(mut s)
+    }
+}
+
+fn restart(mut s: State) { s.at = Shop { sold: 0, ada: 0, bo: 0 }; s.log = []; s.checked = false }
+
+fn after(shop: Shop, step: u64, fixed: bool) -> Option<Shop> {
+    let who = if step < 2 { shop.ada } else { shop.bo }
+    let paying = step % 2 == 1
+    if who != (if paying { 1 } else { 0 }) { return .None }
+    let gone = shop.sold > 0 && (fixed || !paying)
+    let now: u64 = if gone { 3 } else if paying { 2 } else { 1 }
+    let sold = if now == 2 { shop.sold + 1 } else { shop.sold }
+    .Some(if step < 2 { Shop { sold, ada: now, bo: shop.bo } } else { Shop { sold, ada: shop.ada, bo: now } })
+}
+
+struct Found { states: u64, steps: Vec<str> }
+
+// Nearest states first, so the first broken one has the shortest path.
+fn explore(fixed: bool) -> Found {
+    let seen: Vec<Shop> = [Shop { sold: 0, ada: 0, bo: 0 }]
+    let paths: Vec<Vec<str>> = [[]]
+    let i: u64 = 0
+    while i < seen.len() {
+        for n in 0..4u64 {
+            if after(seen[i], n, fixed) is .Some(next) {
+                if seen.contains(next) { continue }
+                let path = paths[i].clone()
+                path.push(STEPS[n].clone())
+                seen.push(next)
+                if next.sold > 1 { return Found { states: seen.len(), steps: path } }
+                paths.push(path)
+            }
+        }
+        i += 1
+    }
+    Found { states: seen.len(), steps: [] }
+}
+
+fn mood(n: u64) -> str { match n { 0 => "hasn't looked yet", 1 => "saw a free seat", 2 => "has a ticket", _ => "was turned away" } }
+---
+<div class="rig">
+  <label class="switch"><input type="checkbox" ?checked={s.fixed} on:change={.Fix}> the fix: check the seat again before taking payment</label>
+  <div class="shop">
+    <p>Ada <b>{mood(s.at.ada)}</b></p>
+    <p>Bo <b>{mood(s.at.bo)}</b></p>
+    <p ?data-bad={s.at.sold > 1}>Seats sold <b>{s.at.sold} of 1</b></p>
+  </div>
+  <div class="tabs">
+    {#for n in 0..4u64}<button ?disabled={after(s.at, n, s.fixed) is .None} on:click={.Step(n)}>{STEPS[n]}</button>{/for}
+    <button class="quiet" on:click={.Restart}>start again</button>
+  </div>
+  {#if !s.log.is_empty()}<p class="log">So far: {std.text.join(s.log, ", ")}.</p>{/if}
+  <div class="ask"><button on:click={.Check}>check every order</button></div>
+  {#let r = explore(s.fixed)}
+  <div class="out" ?data-no={s.at.sold > 1 || s.checked && !r.steps.is_empty()} role="status">
+    {#if s.checked && !r.steps.is_empty()}
+      <p>The rule breaks. Shortest order that sells the seat twice:</p>
+      <ol>{#for step in r.steps}<li>{step}</li>{/for}</ol>
+    {:else if s.checked}
+      <p>The rule holds. The checker reached all {r.states} states of the shop, and none has sold more than one seat.</p>
+    {:else if s.at.sold > 1}
+      <p>You sold one seat twice.</p>
+    {:else if s.at.ada > 1 && s.at.bo > 1}
+      <p>You sold one seat once. This order works.</p>
+    {:else}
+      <p>The rule: the shop must never sell more than one seat.</p>
+    {/if}
+  </div>
+</div>

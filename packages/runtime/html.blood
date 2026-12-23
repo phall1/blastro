@@ -1,0 +1,94 @@
+namespace blastro
+
+/// Stands for the element's current value inside a message: `on:input={.Typed(blastro.VALUE)}`.
+pub const VALUE: str = "@value"
+
+/// A page being written. `raw` is markup; everything else is escaped.
+pub struct Html { priv bytes: std.bytes.Bytes }
+
+pub fn Html.new() -> Html { Html { bytes: std.bytes.Bytes.new() } }
+
+pub fn Html.raw(mut h: Html, text: str) { h.bytes.push_str(text) }
+
+/// Any value with `Show`, escaped.
+pub fn Html.show<T: std.Show>(mut h: Html, value: T) { h.escaped("$value") }
+
+pub fn Html.escaped(mut h: Html, text: str) {
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if c == '&' { h.bytes.push_str("&amp;") }
+        else if c == '<' { h.bytes.push_str("&lt;") }
+        else if c == '>' { h.bytes.push_str("&gt;") }
+        else if c == '"' { h.bytes.push_str("&quot;") }
+        else if c == '\'' { h.bytes.push_str("&#39;") }
+        else { h.bytes.push_byte(c) }
+    }
+}
+
+/// ` name="value"`, escaped. A link that would run script becomes `#`.
+pub fn Html.attr<T: std.Show>(mut h: Html, name: str, value: T) {
+    let text = "$value"
+    let link = name == "href" || name == "src" || name == "action" || name == "formaction"
+    h.raw(" $name=\"")
+    if link && runs_script(text) { h.raw("#") } else { h.escaped(text) }
+    h.raw("\"")
+}
+
+/// Whether a browser would read `url` as code. Browsers skip control characters and spaces in a scheme.
+priv fn runs_script(url: str) -> bool {
+    let scheme = std.bytes.Bytes.new()
+    for i in 0..url.len() {
+        let c = url.byte(i)
+        if c <= ' ' { continue }
+        if c == ':' { break }
+        if c == '/' || c == '?' || c == '#' { return false }
+        scheme.push_byte(if c >= 'A' && c <= 'Z' { c + 32 } else { c })
+    }
+    let name = std.text.from_utf8_lossy(scheme.view_of())
+    name == "javascript" || name == "vbscript" || name == "data"
+}
+
+pub fn Html.event(mut h: Html, name: str, message: str) {
+    h.raw(" data-on-$name=\"")
+    h.escaped(message)
+    h.raw("\"")
+}
+
+pub fn Html.island_open(mut h: Html, name: str, when: str, state: str) {
+    h.raw("<b-island name=\"$name\" when=\"$when\" state=\"")
+    h.escaped(state)
+    h.raw("\">")
+}
+
+pub fn Html.island_close(mut h: Html) { h.raw("</b-island>") }
+
+pub fn Html.finish(move h: Html) -> str {
+    let Html { bytes } = h
+    std.text.from_utf8_lossy(bytes.view_of())
+}
+
+/// What one island step answers: its next state, a newline, then its HTML. JSON text never holds a
+/// raw newline, so the first one is always the seam.
+pub fn step_reply(state: str, html: str) -> str { "$state\n$html" }
+
+/// Copies `text` into `out` when it fits, and returns the room it needs either way. A step is pure,
+/// so the browser can ask again with a bigger buffer.
+pub fn reply_into(text: str, mut out: [u8]) -> u32 {
+    if text.len() <= out.len() { for i in 0..text.len() { out[i] = text.byte(i) } }
+    text.len().to_u32()
+}
+
+/// One Markdown file: its front matter as text, and its body as HTML.
+pub struct Entry { pub slug: str, pub html: str, pub fields: Vec<(str, str)> }
+
+/// The front-matter value called `name`, or an empty string.
+pub fn Entry.field(e: Entry, name: str) -> str {
+    for f in e.fields { if f.0 == name { return f.1.clone() } }
+    ""
+}
+
+/// What a page may ask its site for.
+pub service Site {
+    /// Every entry of `content/NAME`, ordered by its `order` field and then its slug.
+    fn entries(collection: str) -> Vec<Entry>
+}

@@ -1,0 +1,12 @@
+---
+let notes = blastro.Site.entries("notes")
+---
+<Layout title="My site">
+  <h1>Hello from Blood</h1>
+  <Counter client:visible n={3}/>
+  <ul>
+    {#for note in notes}
+      <li><a href={"/notes/${note.slug}/"}>{note.field("title")}</a></li>
+    {/for}
+  </ul>
+</Layout>

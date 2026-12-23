@@ -1,0 +1,10 @@
+<Layout title="Your progress | Blood Institute" about="Lessons you have tried and hidden things you have found.">
+  <article class="card">
+    <h1>Your progress</h1>
+    <p>Your browser stores your progress. We never see it.</p>
+    <h2>Lessons</h2>
+    <ul id="given"></ul>
+    <h2>Hidden on this site</h2>
+    <ul id="found"></ul>
+  </article>
+</Layout>

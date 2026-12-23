@@ -1,0 +1,32 @@
+/// Checks that every internal link in the finished site lands somewhere.
+namespace blastro.cli
+
+pub fn broken(dist: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let bad: Vec<str> = []
+    for page in files(dist, ".html")? {
+        let html = std.sys.Fs.read_text("$dist/$page")?
+        for mark in [" href=\"/", " src=\"/"] {
+            let at: u64 = 0
+            loop {
+                let start = html.find_from(mark, at) ?? html.len()
+                if start == html.len() { break }
+                let from = start + mark.len() - 1
+                let end = html.find_from("\"", from) ?? html.len()
+                let link = html[from..end].clone()
+                at = end
+                if link.starts_with("//") || lands(dist, link)? { continue }
+                bad.push("$page: nothing at $link")
+            }
+        }
+    }
+    bad
+}
+
+priv fn lands(dist: str, link: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let hash = link.find("#") ?? link.len()
+    let path = link[0..std.num.min(hash, link.find("?") ?? link.len())].clone()
+    let file = if path.ends_with("/") { "$dist${path}index.html" } else { "$dist$path" }
+    if !std.sys.Fs.exists(file)? { return false }
+    if hash + 1 >= link.len() || !file.ends_with(".html") { return true }
+    std.sys.Fs.read_text(file)?.contains(" id=\"${link[hash + 1..link.len()]}\"")
+}

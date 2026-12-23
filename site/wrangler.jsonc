@@ -1,0 +1,8 @@
+{
+  "name": "blood-institute",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist", "not_found_handling": "404-page" },
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "blood.institute", "custom_domain": true }]
+}

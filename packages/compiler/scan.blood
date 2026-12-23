@@ -1,0 +1,110 @@
+/// The cursor every parser here shares, and the errors that point back at a template.
+namespace blastro.compiler
+
+/// A template mistake, at a 1-based line and column of the file the author wrote.
+@derive(Eq)
+pub struct Fault { pub line: u64, pub col: u64, pub message: str, pub help: str }
+
+pub fn fault_at(src: str, at: u64, message: str, help: str) -> Fault {
+    let line: u64 = 1
+    let col: u64 = 1
+    for i in 0..std.num.min(at, src.len()) {
+        if src.byte(i) == '\n' { line += 1; col = 1 } else { col += 1 }
+    }
+    Fault { line, col, message: message.clone(), help: help.clone() }
+}
+
+pub fn line_at(src: str, at: u64) -> u64 {
+    let line: u64 = 1
+    for i in 0..std.num.min(at, src.len()) { if src.byte(i) == '\n' { line += 1 } }
+    line
+}
+
+priv fn is_space(c: u8) -> bool { c == ' ' || c == '\n' || c == '\t' || c == '\r' }
+
+priv fn is_alpha(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' }
+
+priv fn is_name(c: u8) -> bool { is_alpha(c) || (c >= '0' && c <= '9') || c == '-' || c == ':' || c == '.' || c == '@' }
+
+priv fn at_text(src: str, at: u64, want: str) -> bool {
+    if at + want.len() > src.len() { return false }
+    for i in 0..want.len() { if src.byte(at + i) != want.byte(i) { return false } }
+    true
+}
+
+priv fn skip_space(src: str, from: u64) -> u64 {
+    let i = from
+    while i < src.len() && is_space(src.byte(i)) { i += 1 }
+    i
+}
+
+/// Where `want` next starts at or after `from`, or the end of `src`.
+priv fn seek(src: str, from: u64, want: str) -> u64 {
+    let i = from
+    while i < src.len() && !at_text(src, i, want) { i += 1 }
+    i
+}
+
+/// The index of the `}` closing the `{` at `open`. Braces inside string and byte literals don't count.
+priv fn close_brace(src: str, open: u64) -> u64 fails { Fault } {
+    let depth: u64 = 0
+    let i = open
+    while i < src.len() {
+        let c = src.byte(i)
+        if c == '"' {
+            i = close_quote(src, i)?
+        } else if c == '\'' && i + 2 < src.len() && src.byte(i + 2) == '\'' {
+            i += 2
+        } else if c == '{' {
+            depth += 1
+        } else if c == '}' {
+            depth -= 1
+            if depth == 0 { return i }
+        }
+        i += 1
+    }
+    fail fault_at(src, open, "this `{` is never closed", "Add the matching `}`.")
+}
+
+/// The index of the quote closing the one at `open`, past escapes and `$` interpolations.
+priv fn close_quote(src: str, open: u64) -> u64 fails { Fault } {
+    let i = open + 1
+    while i < src.len() {
+        let c = src.byte(i)
+        if c == '\\' {
+            i += 1
+        } else if c == '$' && at_text(src, i, "$${") {
+            i = close_brace(src, i + 1)?
+        } else if c == '"' {
+            return i
+        }
+        i += 1
+    }
+    fail fault_at(src, open, "this string is never closed", "Add the closing `\"`.")
+}
+
+/// `text` as the inside of a Blood string literal.
+pub fn literal(text: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(text.len() + 8)
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if c == '"' { out.push_str("\\\"") }
+        else if c == '\\' { out.push_str("\\\\") }
+        else if c == '\n' { out.push_str("\\n") }
+        else if c == '\t' { out.push_str("\\t") }
+        else if c == '\r' { }
+        else if c == '$' { out.push_str("$$$$") }
+        else { out.push_byte(c) }
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+/// A short stable tag for a component's scoped styles.
+pub fn scope_of(name: str) -> str {
+    let h: u64 = 2166136261
+    for i in 0..name.len() { h = ((h ^ name.byte(i).to_u64()) * 16777619) % 4294967296 }
+    let digits = "abcdefghijklmnopqrstuvwxyz234567"
+    let out = std.bytes.Bytes.new()
+    for _ in 0..6 { out.push_byte(digits.byte(h % 32)); h = h / 32 }
+    std.text.from_utf8_lossy(out.view_of())
+}

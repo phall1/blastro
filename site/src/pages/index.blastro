@@ -1,0 +1,32 @@
+---
+let lessons = blastro.Site.entries("lessons")
+---
+<Layout title="Blood Institute: interactive lessons in the Blood language" about="Five free, interactive lessons about the Blood programming language. Every example runs in your browser." place="theatre">
+  <section class="theatre">
+    <canvas id="heart" aria-hidden="true"></canvas>
+    <h1>Blood <span>Institute</span></h1>
+    <div class="lede">
+      <p>Five interactive lessons about <a href="https://blood-lang.org">Blood</a>, a programming language. They are free and run in your browser.</p>
+      <p>If you can read JavaScript, Python or Go, you know enough to start.</p>
+      <p><a class="cta" href="/lessons/ownership/">Start with ownership</a></p>
+    </div>
+    <button id="poke" class="poke" aria-label="Press the heart"></button>
+    <p class="vitals"><b id="bpm">58</b> bpm <button id="sound" aria-pressed="false">sound on</button></p>
+  </section>
+  <section class="list" id="lessons">
+    <h2>Lessons</h2>
+    <ol>
+      {#for l in lessons}
+        <li><a href={"/lessons/${l.slug}/"} data-lesson={l.slug}><span>{l.field("order")}</span><strong>{l.field("title")}</strong><em>{l.field("line")}</em></a></li>
+      {/for}
+    </ol>
+  </section>
+  <section class="under">
+    <h2>How this site works</h2>
+    <div>
+      <p>We wrote each example in Blood and compiled it to WebAssembly. It records every state, so <kbd>Backspace</kbd> undoes your last step in any lesson.</p>
+      <p>We built the site with <a href="https://github.com/phall1/blastro">Blastro</a>, a web framework written in Blood. <a href="https://github.com/phall1/blastro/tree/main/site">Read the source of this site</a>.</p>
+    </div>
+  </section>
+  <script type="module" src="/heart.js"></script>
+</Layout>

@@ -1,0 +1,45 @@
+---
+state { hour: u64 = 9, fixed: bool = false, ran: bool = false }
+
+@derive(std.Json)
+enum Msg { Hour(u64), Fixed(bool), Run }
+
+fn on(mut s: State, msg: Msg) {
+    match msg {
+        .Hour(n) => { s.hour = n; s.ran = false }
+        .Fixed(yes) => { s.fixed = yes; s.ran = false }
+        .Run => s.ran = true
+    }
+}
+
+fn seen(s: State) -> u64 { if s.fixed { 0 } else { s.hour } }
+fn greeting(hour: u64) -> str { if hour < 12 { "good morning" } else { "good evening" } }
+fn time(hour: u64) -> str { if hour < 10 { "0$hour:00" } else { "$hour:00" } }
+---
+<div class="rig">
+  <div class="choice"><span>Time on the computer</span>
+    {#for h in [9u64, 14, 20]}<button ?data-on={s.hour == h} on:click={.Hour(h)}>{time(h)}</button>{/for}
+  </div>
+  <div class="choice"><span>Clock for the test</span>
+    <button ?data-on={!s.fixed} on:click={.Fixed(false)}>Clock.Live</button>
+    <button ?data-on={s.fixed} on:click={.Fixed(true)}>Clock.Fixed</button>
+  </div>
+  <ol class="code">
+    <li><code>{@html paint("test \"greets in the morning\" {")}</code></li>
+    <li data-hot><code>{@html paint(if s.fixed { "    provide { std.sys.Clock.Fixed } {" } else { "    provide { std.sys.Clock.Live } {" })}</code></li>
+    <li><code>{@html paint("        assert greeting() == \"good morning\"")}</code></li>
+    <li><code>    &#125;</code></li>
+    <li><code>&#125;</code></li>
+  </ol>
+  <div class="ask"><button on:click={.Run}>run the test</button></div>
+  <div class="out" ?data-no={s.ran && seen(s) >= 12} role="status">
+    {#if s.ran}
+      <p>{if seen(s) < 12 { "The test passes." } else { "The test fails." }}</p>
+      <pre>the clock read   {time(seen(s))}
+greeting() gave  "{greeting(seen(s))}"
+the test wanted  "good morning"</pre>
+    {:else}
+      <p>The test hasn't run with these settings.</p>
+    {/if}
+  </div>
+</div>

@@ -1,0 +1,29 @@
+namespace blastro.site
+
+test "front matter and body" {
+    let e = entry("a", "---\ntitle: \"Hi: there\"\norder: 2\n---\n# One\n")
+    assert e.field("title") == "Hi: there"
+    assert e.field("nope") == ""
+    assert e.html.contains("One</h1>")
+}
+
+test "code is coloured and still escaped" {
+    let e = entry("a", "```blood\nlet x = \"<b>\"\n```\n")
+    assert e.html.contains("<i class=\"t-key\">let</i>")
+    assert e.html.contains("&lt;b&gt;")
+}
+
+test "collections sort by number" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("c/w")?
+        std.sys.write_text("c/w/b.md", "---\norder: 10\n---\n")?
+        std.sys.write_text("c/w/a.md", "---\norder: 9\n---\n")?
+        let shelf = load("c")?
+        assert shelf[0].entries[0].slug == "a"
+    }
+}
+
+test "pages without islands ship no script" {
+    assert with_head("<html><head></head></html>", "<x>") == "<!doctype html><html><head><x></head></html>"
+    assert with_head("<head></head><b-island name=\"A\">", "").contains("blastro.js")
+}

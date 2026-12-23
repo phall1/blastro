@@ -1,0 +1,56 @@
+namespace blastro.compiler
+
+test "static markup is one write" {
+    let u = compile("Hi", .Page, "<p class=\"a\">Hello</p>")?
+    assert u.code.contains("out.raw(\"<p class=\\\"a\\\">Hello</p>\")")
+}
+
+test "props, expressions and components" {
+    let u = compile("Hi", .Component, "---\nprops { title: str, n: u64 = 3 }\nlet twice = n * 2\n---\n<Card title={title}><b>{twice}</b></Card>")?
+    assert u.code.contains("pub title: str\n")
+    assert u.code.contains("pub n: u64 = 3\n")
+    assert u.code.contains("out.show(twice)")
+    assert u.code.contains("Card(mut out, CardProps { title: title }, slot_1)")
+}
+
+test "author lines keep their numbers" {
+    let u = compile("Hi", .Component, "---\nprops { title: str }\nlet twice = 2\n---\n<b>{twice}</b>")?
+    let n: u64 = 0
+    for l in u.code.lines() {
+        if l == "let twice = 2" { assert u.lines[n] == 3 }
+        if l == "out.show(twice)" { assert u.lines[n] == 5 }
+        n += 1
+    }
+}
+
+test "control flow nests" {
+    let u = compile("Hi", .Page, "{#for x in xs}{#if x > 1}<i>{x}</i>{:else}-{/if}{/for}")?
+    assert u.code.contains("for x in xs {")
+    assert u.code.contains("} else {")
+}
+
+test "an unclosed element points at its opening tag" {
+    let f = try compile("Hi", .Page, "<div>\n  <p>hi\n</div>")
+    assert f is .Err(_)
+    if f is .Err(e) { assert e.line == 2 && e.col == 3 && e.message == "`<p>` is never closed" }
+}
+
+test "events outside an island are refused" {
+    assert (try compile("Hi", .Page, "<b on:click={.Go}>x</b>")) is .Err(_)
+}
+
+test "styles are scoped" {
+    assert scope_css("a:hover, .x > b { color: red }", "q") == "a[b-q]:hover,.x > b[b-q]{color: red}"
+    assert scope_css("@media (width > 9px) { p { a: b } }", "q") == "@media (width > 9px){p[b-q]{a: b}}"
+    assert scope_css("@keyframes k { from { a: b } to { a: c } }", "q") == "@keyframes k{from { a: b } to { a: c }}"
+    assert scope_css(":global(body) { a: b }", "q") == "body{a: b}"
+}
+
+test "literals survive" {
+    assert literal("a\"b$$c\n") == "a\\\"b$$$$c\\n"
+}
+
+test "braces in a quoted attribute are refused, not printed" {
+    assert (try compile("Hi", .Page, "<b class=\"a {x}\">x</b>")) is .Err(_)
+    assert compile("Hi", .Page, "<b class={\"a\"}>{x}</b>")?.code.contains("out.attr(\"class\", \"a\")")
+}

@@ -1,0 +1,29 @@
+---
+props { entry: blastro.Entry }
+let all = blastro.Site.entries("lessons")
+let at = all.find_index { (e: blastro.Entry) -> bool => e.slug == entry.slug } ?? 0
+let before = if at > 0 { "/lessons/${all[at - 1].slug}/" } else { "/" }
+let before_name = if at > 0 { all[at - 1].field("title") } else { "All lessons" }
+let next = if at + 1 < all.len() { "/lessons/${all[at + 1].slug}/" } else { "/progress/" }
+let next_name = if at + 1 < all.len() { all[at + 1].field("title") } else { "Your progress" }
+// A rule in the Markdown marks where the demonstration goes.
+let cut = entry.html.find("<hr>") ?? entry.html.len()
+let intro = entry.html[0..cut].clone()
+let after = entry.html[std.num.min<u64>(cut + 4, entry.html.len())..entry.html.len()].clone()
+---
+<Layout title={"${entry.field("title")} | Blood Institute"} about={entry.field("line")}>
+  <article class="lesson" data-slug={entry.slug}>
+    <header><p>Lesson {entry.field("order")} of {all.len()}</p><h1>{entry.field("title")}</h1><p>{entry.field("line")}</p></header>
+    <div class="prose">{@html intro}</div>
+    <section class="table" aria-label="Interactive example">
+      {#if entry.slug == "ownership"}<Guests client:visible/>{/if}
+      {#if entry.slug == "effects"}<Greeting client:visible/>{/if}
+      {#if entry.slug == "concurrency"}<Servers client:visible/>{/if}
+      {#if entry.slug == "model-checking"}<Tickets client:visible/>{/if}
+      {#if entry.slug == "shrinking"}<Bill client:visible/>{/if}
+      <p class="hint"><kbd>Backspace</kbd> undoes your last step.</p>
+    </section>
+    <div class="prose">{@html after}</div>
+    <nav class="turn"><a rel="prev" href={before}><span>Previous</span>{before_name}</a><a rel="next" href={next}><span>Next</span>{next_name}</a></nav>
+  </article>
+</Layout>

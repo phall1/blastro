@@ -1,0 +1,7 @@
+---
+props { entry: blastro.Entry }
+---
+<Layout title={entry.field("title")}>
+  <h1>{entry.field("title")}</h1>
+  {@html entry.html}
+</Layout>

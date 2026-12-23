@@ -1,0 +1,78 @@
+---
+state { fixed: bool = false, seed: u64 = 7, total: u64 = 1000, people: u64 = 4, past: Vec<str> = [], phase: u64 = 0 }
+
+@derive(std.Json)
+enum Msg { Fix, Example, Run, Shrink }
+
+// phase: 0 idle, 1 shrinking, 2 smallest failure found, 3 all passed, 4 the example passed.
+fn on(mut s: State, msg: Msg) {
+    match msg {
+        .Fix => { s.fixed = !s.fixed; s.phase = 0; s.past = [] }
+        .Example => { s.total = 1000; s.people = 4; s.past = []; s.phase = 4 }
+        .Run => hunt(mut s)
+        .Shrink => shrink(mut s)
+    }
+}
+
+fn split(total: u64, people: u64, fixed: bool) -> Vec<u64> {
+    let share = total / people
+    let shares: Vec<u64> = []
+    for i in 0..people { shares.push(if fixed && i < total % people { share + 1 } else { share }) }
+    shares
+}
+
+fn sum(total: u64, people: u64, fixed: bool) -> u64 {
+    let sum: u64 = 0
+    for share in split(total, people, fixed) { sum += share }
+    sum
+}
+
+fn holds(s: State, total: u64, people: u64) -> bool { sum(total, people, s.fixed) == total }
+
+fn hunt(mut s: State) {
+    s.past = []
+    for _ in 0..200 {
+        s.seed = (s.seed * 48271) % 2147483647
+        s.total = s.seed % 10000
+        s.people = 1 + (s.seed / 10000) % 12
+        if !holds(s, s.total, s.people) { s.phase = 1; note(mut s); return }
+    }
+    s.phase = 3
+}
+
+fn note(mut s: State) { s.past.push("${money(s.total)} between ${s.people} people: shares add up to ${money(sum(s.total, s.people, s.fixed))}") }
+
+// Try something smaller. Keep it only if it still fails.
+fn shrink(mut s: State) {
+    for n in [s.total / 2, s.total - s.total / 4, s.total - std.num.min<u64>(1, s.total)] {
+        if n < s.total && !holds(s, n, s.people) { s.total = n; note(mut s); return }
+    }
+    for p in [s.people / 2, s.people - 1] {
+        if p > 0 && p < s.people && !holds(s, s.total, p) { s.people = p; note(mut s); return }
+    }
+    s.phase = 2
+}
+
+fn money(cents: u64) -> str { "$$${cents / 100}.${cents / 10 % 10}${cents % 10}" }
+---
+<div class="rig">
+  {#if s.phase == 1}<i hidden on:every-350={.Shrink}></i>{/if}
+  <label class="switch"><input type="checkbox" ?checked={s.fixed} on:change={.Fix}> the fix: hand out the remainder, one cent each</label>
+  <ol class="code">
+    <li><code>{@html paint("let share = total / people")}</code></li>
+    {#if s.fixed}
+      <li data-hot><code>{@html paint("for i in 0..people { shares.push(if i < total % people { share + 1 } else { share }) }")}</code></li>
+    {:else}
+      <li><code>{@html paint("for _ in 0..people { shares.push(share) }")}</code></li>
+    {/if}
+  </ol>
+  <div class="ask"><button on:click={.Example}>run the one example</button><button on:click={.Run}>run the property test</button></div>
+  <div class="out" ?data-no={s.phase == 1 || s.phase == 2} role="status">
+    {#if s.phase == 0}<p>Nothing has run yet.</p>{/if}
+    {#if s.phase == 4}<p>The example passes. $10.00 between 4 people is $2.50 each, and the shares add up to $10.00.</p>{/if}
+    {#if s.phase == 3}<p>All 200 random bills add up.</p>{/if}
+    {#if s.phase == 1}<p>A bill failed. The runner is trying smaller bills.</p>{/if}
+    {#if s.phase == 2}<p>Smallest failing bill: {money(s.total)} between {s.people} people.</p>{/if}
+    {#if !s.past.is_empty()}<ol class="shrink">{#for line in s.past}<li>{line}</li>{/for}</ol>{/if}
+  </div>
+</div>

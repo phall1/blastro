@@ -1,0 +1,123 @@
+/// `content/NAME/*.md`: flat `key: value` front matter between `---` lines, then Markdown.
+namespace blastro.site
+
+pub struct Collection { pub name: str, pub entries: Vec<blastro.Entry> }
+
+/// Answers `blastro.Site` from collections read once at startup.
+pub layer Shelf(move shelf: Vec<Collection>): blastro.Site {
+    fn entries(collection: str) -> Vec<blastro.Entry> { entries_of(shelf, collection) }
+}
+
+pub fn entries_of(shelf: Vec<Collection>, name: str) -> Vec<blastro.Entry> {
+    for c in shelf { if c.name == name { return c.entries.clone() } }
+    []
+}
+
+pub fn load(root: str) -> Vec<Collection> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let shelf: Vec<Collection> = []
+    if !std.sys.Fs.exists(root)? { return shelf }
+    for dir in std.sys.Fs.list(root)? {
+        if !(dir.kind is .Dir) { continue }
+        let entries: Vec<blastro.Entry> = []
+        let folder = std.path.join(root, dir.name)
+        for file in std.sys.Fs.list(folder)? {
+            if !file.name.ends_with(".md") { continue }
+            let slug = file.name[0..file.name.len() - 3].clone()
+            let text = std.sys.Fs.read_text(std.path.join(folder, file.name))?
+            entries.push(entry(slug, text))
+        }
+        entries.sort_by { (a: blastro.Entry, b: blastro.Entry) -> Ordering => std.Ord.cmp(sort_key(a), sort_key(b)) }
+        shelf.push(Collection { name: dir.name.clone(), entries })
+    }
+    shelf
+}
+
+/// Pads `order` so 10 follows 9.
+priv fn sort_key(e: blastro.Entry) -> str {
+    let order = e.field("order")
+    let out: str = ""
+    for _ in order.len()..12 { out.push("0") }
+    out.push(order)
+    out.push(e.slug)
+    out
+}
+
+pub fn entry(slug: str, text: str) -> blastro.Entry {
+    let fields: Vec<(str, str)> = []
+    let body: str = text.clone()
+    if text.starts_with("---\n") {
+        let end = text.find_from("\n---", 3) ?? text.len()
+        for line in text[4..std.num.max<u64>(4, end)].lines() {
+            let colon = line.find(":") ?? line.len()
+            if colon == line.len() { continue }
+            fields.push((line[0..colon].trim().clone(), unquote(line[colon + 1..line.len()].trim())))
+        }
+        body = text[std.num.min(end + 4, text.len())..text.len()].clone()
+    }
+    let options = md.Options.plain()
+    options.unsafe_html = true
+    blastro.Entry { slug: slug.clone(), html: highlight(md.to_html_with(body, options)), fields }
+}
+
+priv fn unquote(v: str) -> str {
+    if v.len() >= 2 && v.starts_with("\"") && v.ends_with("\"") { v[1..v.len() - 1].clone() } else { v.clone() }
+}
+
+/// Colours every `<pre><code class="language-X">` block with `<i class="t-..">` runs.
+pub fn highlight(html: str) -> str {
+    let mark = "<pre><code class=\"language-"
+    let out = blastro.Html.new()
+    let at: u64 = 0
+    loop {
+        let start = html.find_from(mark, at) ?? html.len()
+        out.raw(html[at..start])
+        if start == html.len() { break }
+        let name_at = start + mark.len()
+        let name_end = html.find_from("\"", name_at) ?? html.len()
+        let open = html.find_from(">", name_end) ?? html.len()
+        let end = html.find_from("</code>", open) ?? html.len()
+        if end == html.len() { out.raw(html[start..end]); break }
+        out.raw(html[start..open + 1])
+        let language = html[name_at..name_end].clone()
+        let source = plain(html[open + 1..end].clone())
+        code(mut out, language, source)
+        at = end
+    }
+    out.finish()
+}
+
+priv fn plain(text: str) -> str {
+    text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'").replace("&amp;", "&")
+}
+
+/// Highlighted source, for pages that hold code outside Markdown.
+pub fn code(mut out: blastro.Html, language: str, text: str) {
+    let lexer = syntax.start(language)
+    for line in text.lines() {
+        let spans: Vec<syntax.Span> = []
+        syntax.lex_line(mut lexer, line, mut spans)
+        for s in spans {
+            let class = tone(s.tone)
+            if class.is_empty() { out.escaped(line[s.start..s.end]); continue }
+            out.raw("<i class=\"t-$class\">")
+            out.escaped(line[s.start..s.end])
+            out.raw("</i>")
+        }
+        out.raw("\n")
+    }
+}
+
+priv fn tone(t: syntax.Tone) -> str {
+    match t {
+        .Keyword => "key"
+        .StringLit => "str"
+        .Comment => "com"
+        .Number | .Constant => "num"
+        .Type => "type"
+        .Function => "fn"
+        .Operator | .Punctuation => "op"
+        .Addition => "add"
+        .Deletion => "del"
+        _ => ""
+    }
+}

@@ -1,0 +1,29 @@
+/// Islands: `state { .. }`, an `enum Msg` and an `on(mut s, msg)`. The same view runs on the server
+/// and in WebAssembly, and every step is a pure function of the state before it.
+namespace blastro.compiler
+
+priv fn island_open(mut g: Gen, fields: Vec<Field>, rest: str, at: u64) fails { Fault } {
+    let name = g.name.clone()
+    record(mut g, "${name}State", fields, "@derive(std.Json)")
+    let code = rest.replace("enum Msg", "enum ${name}Msg").replace("fn on(", "fn ${name}_on(").replace(": State", ": ${name}State").replace(": Msg", ": ${name}Msg")
+    if !rest.contains("enum Msg") { fail fault_at(g.src, 0, "this island has no `enum Msg`", "Add `@derive(std.Json) enum Msg { .. }` with one case per thing that can happen.") }
+    if !rest.contains("fn on(") { fail fault_at(g.src, 0, "this island has no `fn on`", "Add `fn on(mut s: State, msg: Msg) { .. }` to handle each message.") }
+    blood(mut g, code, at)
+    line(mut g, "pub fn ${name}_view(mut out: blastro.Html, s: ${name}State) {", 0)
+}
+
+priv fn island_close(mut g: Gen) {
+    let name = g.name.clone()
+    line(mut g, "pub fn ${name}_mount(mut out: blastro.Html, s: ${name}State, when: str) {", 0)
+    line(mut g, "out.island_open(\"$name\", when, std.json.encode(s))", 0)
+    line(mut g, "${name}_view(mut out, s)", 0)
+    line(mut g, "out.island_close()", 0)
+    line(mut g, "}", 0)
+    line(mut g, "pub fn ${name}_step(state: str, msg: str) -> str fails { std.json.Bad } {", 0)
+    line(mut g, "let s = std.json.decode<${name}State>(state)?", 0)
+    line(mut g, "if !msg.is_empty() { ${name}_on(mut s, std.json.decode<${name}Msg>(msg)?) }", 0)
+    line(mut g, "let out = blastro.Html.new()", 0)
+    line(mut g, "${name}_view(mut out, s)", 0)
+    line(mut g, "blastro.step_reply(std.json.encode(s), out.finish())", 0)
+    line(mut g, "}", 0)
+}

@@ -1,0 +1,34 @@
+---
+props { title: str, about: str, place: str = "page" }
+---
+<html lang="en" data-place={place}>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0a0a">
+  <title>{title}</title>
+  <meta name="description" content={about}>
+  <meta property="og:title" content={title}>
+  <meta property="og:description" content={about}>
+  <link rel="icon" href="/favicon.svg">
+  <link rel="preload" href="/fonts/openmono-kinky-400.woff2" as="font" type="font/woff2" crossorigin>
+  <script type="module" src="/pulse.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to the content</a>
+  <header class="top">
+    <a class="mark" href="/">Blood Institute</a>
+    <canvas id="trace" width="240" height="36" aria-hidden="true"></canvas>
+    <nav>
+      <a href="/#lessons">Lessons</a>
+      <a href="/progress/">Progress</a>
+      <a href="https://github.com/phall1/blastro">Blastro</a>
+    </nav>
+  </header>
+  <main id="main"><slot/></main>
+  <footer class="foot">
+    <p>Inspired by <a href="https://effect.institute">effect.institute</a>, by <a href="https://x.com/kitlangton">Kit Langton</a>.</p>
+    <p>Learn more about Blood at <a href="https://blood-lang.org">blood-lang.org</a>. Built with <a href="https://github.com/phall1/blastro">Blastro</a>.</p>
+  </footer>
+</body>
+</html>

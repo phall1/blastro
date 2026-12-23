@@ -1,0 +1,22 @@
+namespace blastro
+
+test "text and attributes are escaped" {
+    let h = Html.new()
+    h.show("<b>&\"")
+    h.attr("title", "a\"b")
+    assert h.finish() == "&lt;b&gt;&amp;&quot; title=\"a&quot;b\""
+}
+
+test "links can't run script" {
+    let h = Html.new()
+    h.attr("href", " Java\nScript:alert(1)")
+    h.attr("href", "/a:b")
+    h.attr("href", "https://blood-lang.org")
+    assert h.finish() == " href=\"#\" href=\"/a:b\" href=\"https://blood-lang.org\""
+}
+
+test "a reply that doesn't fit says how much room it needs" {
+    let small: [u8; 2] = [0u8, 0u8]
+    assert reply_into("hello", mut small) == 5
+    assert small[0] == 0
+}

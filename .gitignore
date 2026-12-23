@@ -1,0 +1,6 @@
+.blood/
+.blastro/
+build/
+dist/
+node_modules/
+.wrangler/

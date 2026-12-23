@@ -1,0 +1,20 @@
+namespace blastro.site
+
+/// Writes `/blog/x/` to `OUT/blog/x/index.html`, and `/404/` to `OUT/404.html`, which hosts look for.
+pub fn write_page(out: str, route: str, html: str, head: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let file = if route == "/404/" { std.path.join(out, "404.html") } else { std.path.join(out, "${route[1..route.len()]}index.html") }
+    std.sys.Fs.make_dir_all(std.path.parent(file) ?? out)?
+    std.sys.write_text(file, with_head(html, head))?
+}
+
+/// `html` as a whole document, with the site's stylesheet and scripts before `</head>`.
+pub fn with_head(html: str, head: str) -> str {
+    let extra = if html.contains("<b-island ") { "$head<script type=\"module\" src=\"/_b/blastro.js\"></script>" } else { head.clone() }
+    let at = html.find("</head>") ?? html.len()
+    let doc: str = if html.trim().starts_with("<!") { "" } else { "<!doctype html>" }
+    if at == html.len() { doc.push(extra); doc.push(html); return doc }
+    doc.push(html[0..at].trim())
+    doc.push(extra)
+    doc.push(html[at..html.len()])
+    doc
+}

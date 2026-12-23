@@ -1,0 +1,67 @@
+---
+state { program: u64 = 0, guess: u64 = 0 }
+
+@derive(std.Json)
+enum Msg { Pick(u64), Guess(u64) }
+
+// guess: 0 not yet, 1 "compiles", 2 "rejected".
+fn on(mut s: State, msg: Msg) {
+    match msg {
+        .Pick(n) => { s.program = n; s.guess = 0 }
+        .Guess(n) => s.guess = n
+    }
+}
+
+struct Line { code: str, note: str, bad: bool }
+
+fn line(code: str, note: str) -> Line { Line { code: code.clone(), note: note.clone(), bad: false } }
+fn wrong(code: str, note: str) -> Line { Line { code: code.clone(), note: note.clone(), bad: true } }
+
+const PROGRAMS: [str; 6] = ["1 read", "2 change", "3 give away", "4 copy", "5 look, change", "6 look first"]
+
+fn program(n: u64) -> Vec<Line> {
+    let lines = [line("let guests: Vec<str> = [\"Ada\", \"Bo\"]", "guests owns the list")]
+    match n {
+        0 => { lines.push(line("show(guests)", "show reads it; guests still owns it")); lines.push(line("guests.push(\"Cy\")", "guests adds a name")); lines.push(line("show(guests)", "show reads three names")) }
+        1 => { lines.push(line("invite(mut guests, \"Cy\")", "invite adds a name; guests still owns the list")); lines.push(line("show(guests)", "show reads three names")) }
+        2 => { lines.push(line("archive(move guests)", "archive owns the list now")); lines.push(wrong("guests.push(\"Cy\")", "error: guests has no list")); lines.push(line("show(guests)", "")) }
+        3 => { lines.push(line("archive(move guests.clone())", "archive owns a copy; guests owns the original")); lines.push(line("guests.push(\"Cy\")", "guests adds a name")); lines.push(line("show(guests)", "show reads three names")) }
+        4 => { lines.push(line("let first = guests[0]", "first points into the list")); lines.push(wrong("guests.push(\"Cy\")", "error: this could move what first points to")); lines.push(line("greet(first)", "first is still needed here")) }
+        _ => { lines.push(line("let first = guests[0]", "first points into the list")); lines.push(line("greet(first)", "last use of first")); lines.push(line("guests.push(\"Cy\")", "nothing points into the list; guests adds a name")); lines.push(line("show(guests)", "show reads three names")) }
+    }
+    lines
+}
+
+fn result(n: u64) -> str {
+    match n {
+        0 => "Ada, Bo\nAda, Bo, Cy"
+        1 => "Ada, Bo, Cy"
+        2 => "use_after_move: use of moved value `guests`"
+        3 => "Archived 2 guests\nAda, Bo, Cy"
+        4 => "live_view: cannot mutate or move `guests` while view `first` borrows it"
+        _ => "Hello, Ada\nAda, Bo, Cy"
+    }
+}
+
+fn compiles(n: u64) -> bool { n != 2 && n != 4 }
+---
+<div class="rig">
+  <div class="tabs">
+    {#for i in 0..6u64}<button ?data-on={s.program == i} on:click={.Pick(i)}>{PROGRAMS[i]}</button>{/for}
+  </div>
+  <ol class="code">
+    {#for l in program(s.program)}
+      <li ?data-bad={s.guess > 0 && l.bad}><code>{@html paint(l.code)}</code>{#if s.guess > 0}<span>{l.note}</span>{/if}</li>
+    {/for}
+  </ol>
+  {#if s.guess == 0}
+    <div class="ask"><p>Does this program compile?</p><button on:click={.Guess(1)}>it compiles</button><button on:click={.Guess(2)}>the compiler rejects it</button></div>
+  {:else}
+    {#let right = (s.guess == 1) == compiles(s.program)}
+    <div class="out" ?data-no={!compiles(s.program)} role="status">
+      <p>{if right { "Correct." } else { "Incorrect." }} {if compiles(s.program) { "It compiles, and prints:" } else { "The compiler rejects it:" }}</p>
+      <pre>{result(s.program)}</pre>
+    </div>
+    {#if s.program < 5}<div class="ask"><button on:click={.Pick(s.program + 1)}>next program</button></div>{/if}
+  {/if}
+</div>

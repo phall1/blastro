@@ -1,0 +1,4 @@
+Blood Institute
+Interactive lessons about the Blood programming language.
+Inspired by effect.institute, by Kit Langton. Type his first name on any page.
+Source: https://github.com/phall1/blastro/tree/main/site

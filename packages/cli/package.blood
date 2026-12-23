@@ -1,0 +1,9 @@
+/// `blastro`: the command. `blastro new`, `check`, `build`, `dev` and `routes`.
+Package {
+    name: "blastro.cli"
+    entry: "blastro.cli.main"
+    deps: [
+        Dep { name: "blastro.compiler" }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}

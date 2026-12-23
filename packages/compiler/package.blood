@@ -1,0 +1,5 @@
+/// `blastro.compiler`: turns `.blastro` files into Blood source. Pure text in, pure text out.
+Package {
+    name: "blastro.compiler"
+    caps: []
+}

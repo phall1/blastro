@@ -52,7 +52,7 @@ if (gl) {
   addEventListener("pointermove", (e) => { const b = canvas.getBoundingClientRect(), m = Math.min(b.width, b.height); goal[0] = (2 * (e.clientX - b.left) - b.width) / m * 1.35; goal[1] = (-(2 * (e.clientY - b.top) - b.height) / m - .16) * 1.35; });
   new IntersectionObserver(([e]) => { if (e.isIntersecting && !seen && !still) { seen = true; last = 0; requestAnimationFrame(paint); } seen = e.isIntersecting; }).observe(canvas);
   function paint(now) {
-    const gap = last ? now - last : 0, dt = Math.min(.05, gap / 1000); last = now;
+    const gap = last ? Math.max(0, now - last) : 0, dt = Math.min(.05, gap / 1000); last = now;
     // Three frames in a row over a quarter of a second: this card can't animate it, so stop on this one.
     stalls = gap > 250 && gap < 10000 ? stalls + 1 : 0; if (stalls === 3) { still = true; fit(); return; } time += dt * (pulse.cold ? .3 : pulse.flat ? .12 : 1);
     // Drop resolution, not frames, on a slow graphics card.

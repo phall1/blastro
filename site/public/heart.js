@@ -1,7 +1,9 @@
 // A drop of something alive: one ray-marched liquid, drawn in a fragment shader.
 import { pulse, squeeze } from "/pulse.js";
-const canvas = document.getElementById("heart"), gl = canvas.getContext("webgl2", { antialias: false, alpha: false, powerPreference: "high-performance" });
-const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const canvas = document.getElementById("heart"), wants = { antialias: false, alpha: false, powerPreference: "high-performance" };
+// Without a graphics card, each frame can block the page for seconds. Those visitors get one small, still picture.
+const fast = canvas.getContext("webgl2", { ...wants, failIfMajorPerformanceCaveat: true }), gl = fast ?? canvas.getContext("webgl2", wants);
+let still = !fast || matchMedia("(prefers-reduced-motion: reduce)").matches;
 const VERT = `#version 300 es
 void main(){ vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1.; gl_Position = vec4(p, 0, 1); }`;
 const FRAG = `#version 300 es
@@ -44,14 +46,18 @@ if (gl) {
   for (const [kind, source] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) { const s = gl.createShader(kind); gl.shaderSource(s, source); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error(gl.getShaderInfoLog(s)); gl.attachShader(program, s); }
   gl.linkProgram(program); gl.useProgram(program); gl.bindVertexArray(gl.createVertexArray());
   const at = Object.fromEntries(["size", "hand", "t", "sq", "force", "twin"].map((n) => [n, gl.getUniformLocation(program, n)]));
-  let scale = Math.min(devicePixelRatio, 1.5), seen = true, slow = 0, time = 0, last = 0; const hand = [1.6, -.5], goal = [1.6, -.5];
+  // Start small and sharpen while frames arrive on time, so a slow card never has to draw a big one.
+  let top = Math.min(devicePixelRatio, 1.5), scale = .25, stalls = 0, quick = 0, seen = true, slow = 0, time = 0, last = 0; const hand = [1.6, -.5], goal = [1.6, -.5];
   const fit = () => { canvas.width = canvas.clientWidth * scale; canvas.height = canvas.clientHeight * scale; gl.viewport(0, 0, canvas.width, canvas.height); if (still) paint(0); };
   addEventListener("pointermove", (e) => { const b = canvas.getBoundingClientRect(), m = Math.min(b.width, b.height); goal[0] = (2 * (e.clientX - b.left) - b.width) / m * 1.35; goal[1] = (-(2 * (e.clientY - b.top) - b.height) / m - .16) * 1.35; });
-  new IntersectionObserver(([e]) => { if (e.isIntersecting && !seen && !still) { seen = true; requestAnimationFrame(paint); } seen = e.isIntersecting; }).observe(canvas);
+  new IntersectionObserver(([e]) => { if (e.isIntersecting && !seen && !still) { seen = true; last = 0; requestAnimationFrame(paint); } seen = e.isIntersecting; }).observe(canvas);
   function paint(now) {
-    const dt = Math.min(.05, (now - last) / 1000); last = now; time += dt * (pulse.cold ? .3 : pulse.flat ? .12 : 1);
+    const gap = last ? now - last : 0, dt = Math.min(.05, gap / 1000); last = now;
+    // Three frames in a row over a quarter of a second: this card can't animate it, so stop on this one.
+    stalls = gap > 250 && gap < 10000 ? stalls + 1 : 0; if (stalls === 3) { still = true; fit(); return; } time += dt * (pulse.cold ? .3 : pulse.flat ? .12 : 1);
     // Drop resolution, not frames, on a slow graphics card.
-    slow = dt > .024 ? slow + 1 : Math.max(0, slow - 1); if (slow > 30 && scale > .5) { scale *= .75; slow = 0; fit(); }
+    if (scale < top) { quick = gap > 0 && gap < 40 ? quick + 1 : 0; if (quick === 4) { scale = Math.min(top, scale * 1.6); quick = 0; fit(); } }
+    slow = dt > .04 ? slow + 1 : Math.max(0, slow - 1); if (slow > 12 && scale > .25) { top = scale *= .7; slow = 0; fit(); }
     hand.forEach((v, i) => hand[i] += (goal[i] - v) * Math.min(1, dt * 5));
     gl.uniform2f(at.size, canvas.width, canvas.height); gl.uniform2f(at.hand, ...hand); gl.uniform1f(at.t, time + 4); gl.uniform1f(at.sq, squeeze()); gl.uniform1f(at.force, pulse.force); gl.uniform1f(at.twin, +pulse.twin);
     gl.drawArrays(gl.TRIANGLES, 0, 3); if (seen && !still) requestAnimationFrame(paint);

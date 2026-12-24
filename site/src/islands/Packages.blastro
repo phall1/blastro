@@ -1,0 +1,24 @@
+---
+state { files: bool = false, net: bool = false }
+
+@derive(std.Json)
+enum Msg { Files, Net }
+
+fn on(mut s: State, msg: Msg) { match msg { .Files => s.files = !s.files, .Net => s.net = !s.net } }
+
+fn said(s: State) -> str {
+    let line = lines_of(GRANTS)[(if s.files { 1u64 } else { 0u64 }) + (if s.net { 2u64 } else { 0u64 })].clone()
+    line.replace("error: blood/visitor/package.blood: ", "").replace(" in Dep { name: \"stranger\", caps: [...] }", "")
+}
+
+fn caps(s: State) -> str { if s.files && s.net { ".Fs, .Net" } else if s.files { ".Fs" } else if s.net { ".Net" } else { "" } }
+---
+<div class="toy">
+  <pre class="big">Dep {"{"} name: "stranger", caps: [<b>{caps(s)}</b>] {"}"}</pre>
+  <div class="chips huge">
+    <button on:click={.Files} aria-pressed={if s.files { "true" } else { "false" }}>your files</button>
+    <button on:click={.Net} aria-pressed={if s.net { "true" } else { "false" }}>the network</button>
+  </div>
+  <p class="result small" ?data-bad={!(s.files && s.net)} role="status">{said(s)}</p>
+  <p class="say">{if s.files && s.net { "You said yes. It can read your files and phone home." } else { "It asked. You haven't said yes." }}</p>
+</div>

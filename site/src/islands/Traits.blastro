@@ -1,0 +1,44 @@
+---
+state { at: u64 = 12, force: u64 = 80, show: bool = false, json: bool = false, eq: bool = false }
+
+@derive(std.Json)
+enum Msg { At(str), Force(str), Show, Json, Eq }
+
+@derive(Copy, Eq, Show, std.Json) struct Pulse { at: u64, force: u64 }
+
+fn on(mut s: State, msg: Msg) {
+    match msg {
+        .At(v) => s.at = std.num.parse_u64(v) ?? s.at
+        .Force(v) => s.force = std.num.parse_u64(v) ?? s.force
+        .Show => s.show = !s.show
+        .Json => s.json = !s.json
+        .Eq => s.eq = !s.eq
+    }
+}
+
+fn derived(s: State) -> str {
+    let words: Vec<str> = []
+    if s.show { words.push("Show") }
+    if s.eq { words.push("Eq") }
+    if s.json { words.push("std.Json") }
+    if words.is_empty() { "" } else { "@derive(${std.text.join(words, ", ")})\n" }
+}
+---
+<div class="toy">
+  <pre class="big"><b>{derived(s)}</b>struct Pulse {"{"} at: u64, force: u64 {"}"}</pre>
+  <div class="chips">
+    <button on:click={.Show} aria-pressed={if s.show { "true" } else { "false" }}>Show</button>
+    <button on:click={.Eq} aria-pressed={if s.eq { "true" } else { "false" }}>Eq</button>
+    <button on:click={.Json} aria-pressed={if s.json { "true" } else { "false" }}>Json</button>
+  </div>
+  <div class="dials">
+    <label>at <input type="range" min="0" max="60" value={s.at} on:input={.At(blastro.VALUE)}><output>{s.at}</output></label>
+    <label>force <input type="range" min="0" max="100" value={s.force} on:input={.Force(blastro.VALUE)}><output>{s.force}</output></label>
+  </div>
+  {#let p = Pulse { at: s.at, force: s.force }}
+  <dl class="reads">
+    <div ?data-off={!s.show}><dt>print it</dt><dd>{if s.show { "$p" } else { "can't" }}</dd></div>
+    <div ?data-off={!s.eq}><dt>is it 12, 80?</dt><dd>{if !s.eq { "can't" } else if p == (Pulse { at: 12, force: 80 }) { "yes" } else { "no" }}</dd></div>
+    <div ?data-off={!s.json}><dt>send it</dt><dd>{if s.json { std.json.encode(p) } else { "can't" }}</dd></div>
+  </dl>
+</div>

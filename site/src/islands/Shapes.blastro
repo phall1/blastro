@@ -1,0 +1,39 @@
+---
+state { rest: bool = false, beat: bool = true, stop: bool = false, racing: bool = false }
+
+@derive(std.Json)
+enum Msg { Rest, Beat, Stop, Race }
+
+fn on(mut s: State, msg: Msg) {
+    match msg {
+        .Rest => s.rest = !s.rest
+        .Beat => s.beat = !s.beat
+        .Stop => s.stop = !s.stop
+        .Race => s.racing = !s.racing
+    }
+}
+
+fn sense(rest: bool, beat: bool, stop: bool) -> bool { (rest && !beat && !stop) || (beat && !rest && !stop) || (stop && !rest && !beat) }
+---
+<div class="toy two">
+  <div>
+    <h3>struct</h3>
+    <div class="chips">
+      <button on:click={.Rest} aria-pressed={if s.rest { "true" } else { "false" }}>resting</button>
+      <button on:click={.Beat} aria-pressed={if s.beat { "true" } else { "false" }}>beating</button>
+      <button on:click={.Stop} aria-pressed={if s.stop { "true" } else { "false" }}>stopped</button>
+    </div>
+    <div class="dots eight">
+      {#for n in 0..8u64}<i ?data-good={sense(n & 1 != 0, n & 2 != 0, n & 4 != 0)} ?data-here={(n & 1 != 0) == s.rest && (n & 2 != 0) == s.beat && (n & 4 != 0) == s.stop}></i>{/for}
+    </div>
+    <p class="say" role="status">{if sense(s.rest, s.beat, s.stop) { "Fine. Press another." } else if !s.rest && !s.beat && !s.stop { "So what is it doing?" } else { "No heart does that." }}</p>
+  </div>
+  <div>
+    <h3>enum</h3>
+    <div class="chips"><b>Resting</b><b>Beating</b><b>Stopped</b>{#if s.racing}<b class="new">Racing</b>{/if}</div>
+    <div class="dots eight"><i data-good></i><i data-good></i><i data-good></i>{#if s.racing}<i data-good></i>{/if}</div>
+    <p class="say">{if s.racing { "Now every match that forgot it fails to build:" } else { "Nothing else to be." }}</p>
+    {#if s.racing}<pre class="refusal">{RACING}</pre>{/if}
+    <button class="act" on:click={.Race}>{if s.racing { "Take Racing out" } else { "Add Racing" }}</button>
+  </div>
+</div>

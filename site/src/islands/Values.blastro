@@ -1,0 +1,37 @@
+---
+state { bits: u64 = 1110179840 }
+
+@derive(std.Json)
+enum Msg { Flip(u64) }
+
+fn on(mut s: State, msg: Msg) { match msg { .Flip(n) => s.bits = s.bits ^ (1u64 << n) } }
+
+fn letters(bits: u64) -> str {
+    let out: str = ""
+    for i in 0..4u64 {
+        let c = ((bits >> (24 - i * 8)) & 255).to_u8()
+        out.push(if c > 32 && c < 127 { std.text.from_utf8_lossy([c]) } else { "·" })
+    }
+    out
+}
+
+fn colour(bits: u64) -> str {
+    let out: str = "#"
+    let digits = "0123456789abcdef"
+    for i in 0..6u64 { let d = (bits >> (20 - i * 4)) & 15; out.push(digits[d..d + 1]) }
+    out
+}
+---
+<div class="toy">
+  <div class="bits">
+    {#for i in 0..32u64}<button on:click={.Flip(31 - i)} ?data-on={s.bits & (1u64 << (31 - i)) != 0} aria-label={"bit ${31 - i}"}></button>{/for}
+  </div>
+  <dl class="reads">
+    <div><dt>u32</dt><dd>{s.bits}</dd></div>
+    <div><dt>i32</dt><dd>{if s.bits >= 2147483648 { s.bits.to_i64() - 4294967296 } else { s.bits.to_i64() }}</dd></div>
+    <div><dt>f32</dt><dd>{std.f32.from_bits(s.bits.to_u32())}</dd></div>
+    <div><dt>letters</dt><dd>{letters(s.bits)}</dd></div>
+    <div><dt>colour</dt><dd><span class="swatch" style={"background:${colour(s.bits)}"}></span>{colour(s.bits)}</dd></div>
+  </dl>
+  <p class="say" role="status">Same bits. The type decides.</p>
+</div>

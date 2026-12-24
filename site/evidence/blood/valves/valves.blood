@@ -1,0 +1,30 @@
+/// The same two valves as `src/islands/Proof.blastro`, given to Blood's model checker.
+namespace valves
+
+struct Heart { guarded: bool }
+@derive(Copy, Eq, Ord, Hash, Show) struct State { inlet: bool, outlet: bool, full: bool }
+@derive(Copy, Eq, Ord, Hash, Show) enum Act { Inlet, Outlet, Squeeze, Fill }
+
+impl verify.Model<State, Act> for Heart {
+    fn init(_m: Self, mut out: Vec<State>) { out.push(State { inlet: false, outlet: false, full: false }) }
+    fn actions(_m: Self, _s: State, mut out: Vec<Act>) { for a in [Act.Inlet, Act.Outlet, Act.Squeeze, Act.Fill] { out.push(a) } }
+    fn step(m: Self, s: State, a: Act) -> Option<State> {
+        match a {
+            .Inlet => if m.guarded && !s.inlet && s.outlet { .None } else { .Some(State { inlet: !s.inlet, ..s }) }
+            .Outlet => if m.guarded && !s.outlet && s.inlet { .None } else { .Some(State { outlet: !s.outlet, ..s }) }
+            .Fill => if s.inlet && !s.full { .Some(State { full: true, ..s }) } else { .None }
+            .Squeeze => if s.outlet && s.full { .Some(State { full: false, ..s }) } else { .None }
+        }
+    }
+    fn check(_m: Self, s: State, mut out: Vec<verify.FailureId>) {
+        if s.inlet && s.outlet { out.push(verify.FailureId.in_suite("heart", "both valves open", verify.FailureKind.Custom("open"))) }
+    }
+}
+impl verify.Named<Act> for Heart { fn action_name(_m: Self, a: Act) -> str { "$a" } }
+
+test "the valves are never both open" { verify.spec<Heart, State, Act>(Heart { guarded: true }).try_explore(.{ name: "guarded" }).verdict.assert_proved() }
+test "without the guard" { verify.spec<Heart, State, Act>(Heart { guarded: false }).try_explore(.{ name: "bare" }).verdict.assert_proved() }
+test "count" {
+    let p = verify.spec<Heart, State, Act>(Heart { guarded: true }).try_explore(.{ name: "guarded" })
+    if p.verdict is verify.Proof.Proved { stats } { if stats is verify.ProofStats.Graph { states, edges, .. } { let _ = dbg("$states states, $edges steps") } }
+}

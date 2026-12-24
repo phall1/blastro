@@ -1,0 +1,11 @@
+namespace shapes
+
+enum Heart { Resting, Beating { rate: u64 }, Stopped, Racing }
+
+fn chart(h: Heart) -> str {
+    match h {
+        .Resting => "resting"
+        .Beating { rate } => "$rate a minute"
+        .Stopped => "stopped"
+    }
+}

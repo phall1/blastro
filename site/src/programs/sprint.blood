@@ -1,0 +1,24 @@
+/// Two ways to read the last beat of a list, for `show.blood` to time in the visitor's own browser.
+namespace sprint
+
+pub struct List { beats: Vec<u32> }
+
+@inline(never)
+fn look(beats: Vec<u32>) -> u32 {
+    beats[beats.len() - 1]
+}
+
+@inline(never)
+fn copy(beats: Vec<u32>) -> u32 {
+    let mine = beats.clone()
+    mine[mine.len() - 1]
+}
+
+pub fn open() -> List { List { beats: [] } }
+
+/// `fill` makes a list of `a`. `look` and `copy` each read its last beat `a` times.
+pub fn hear(mut s: List, what: str, id: str, a: f32, b: f32) {
+    if what == "fill" { s.beats.clear(); for i in 0..a.to_u32() { s.beats.push(i) } }
+    if what == "look" { for _ in 0..a.to_u32() { let _ = look(s.beats).black_box() } }
+    if what == "copy" { for _ in 0..a.to_u32() { let _ = copy(s.beats).black_box() } }
+}

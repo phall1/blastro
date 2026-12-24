@@ -105,7 +105,7 @@ pub fn frame(mut s: Show, view: stage.View) needs { stage.Page } {
 
 `hear` gets `move`, `down`, `press`, `input`, `key` and, when a `data-scene` section is on screen, `seen`. [`stage.blood`](packages/stage/stage.blood) lists what a program may ask of its page: a pen, a shader, the text of an element, and a second program to study in memory of its own (name it in `with`). A file in `src/programs/` without an `open` is shared code.
 
-`blastro.Site.source("show", "frame")` gives a page the highlighted source of `fn frame`, without lines that end in `// hide`. The build fails if there is no such function.
+`blastro.Site.source("show", "frame")` gives a page the highlighted source of `fn frame` from `src/programs/show.blood` or `src/islands/show.blood`, without lines that end in `// hide`. The build fails if there is no such function.
 
 ## In markup
 

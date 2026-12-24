@@ -1,0 +1,34 @@
+---
+state { at: u64 = 0, dial: u64 = 60 }
+
+@derive(std.Json)
+enum Msg { Go(u64), Dial(str) }
+
+fn on(mut s: State, msg: Msg) {
+    match msg {
+        .Go(n) => s.at = n
+        .Dial(v) => { s.at = 3; s.dial = std.num.parse_u64(v) ?? s.dial }
+    }
+}
+
+fn felt(s: State) -> u64 {
+    match s.at {
+        0 => provide { Beach } { rate() }
+        1 => provide { Summit } { rate() }
+        2 => provide { Moon } { rate() }
+        _ => provide { Dial(s.dial) } { rate() }
+    }
+}
+
+const WHERE: [str; 4] = ["Beach", "Summit", "Moon", "Dial"]
+---
+<div class="toy">
+  <div class="chips">
+    {#for i in 0..3u64}<button on:click={.Go(i)} aria-pressed={if s.at == i { "true" } else { "false" }}>{WHERE[i]}</button>{/for}
+    <label class="inline">Dial <input type="range" min="0" max="100" value={s.dial} on:input={.Dial(blastro.VALUE)}></label>
+  </div>
+  <pre class="big">provide {"{"} <b>{WHERE[s.at]}{if s.at == 3 { "(${s.dial})" } else { "" }}</b> {"}"} {"{"} rate() {"}"}</pre>
+  {#let r = felt(s)}
+  <p class="result" ?data-bad={r == 0} role="status">{r}</p>
+  <p class="say">{if r == 0 { "Same function. No air." } else { "Same function. Different air." }}</p>
+</div>

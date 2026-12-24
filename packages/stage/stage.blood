@@ -40,6 +40,13 @@ pub extern service Page {
     /// at that report, with its memory as it stands.
     fn ask(what: [u8], a: f32, b: f32, stop: u32, mut into: [f64]) -> u32 = "page_ask"
     fn peek(at: u32) -> f32 = "page_peek"
+
+    /// Milliseconds, as fine as the browser allows.
+    fn clock() -> f64 = "page_clock"
+    /// How often one of these functions was called since the last time you asked. `name` is `disc`, say.
+    fn tally(name: [u8]) -> u32 = "page_tally"
+    /// Stops calls to a function from reaching the page, or lets them through again.
+    fn cut(name: [u8], gone: u32) -> () = "page_cut"
 }
 
 /// A report is a line, an owner, an address, a length and a capacity. A number has owner `NUMBER`

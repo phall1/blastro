@@ -1,0 +1,97 @@
+/// The two parts that need the live page: Speed and Edges.
+namespace extras
+
+/// Milliseconds for one pass each way.
+@derive(Copy) pub struct Sprint { look: f64, copy: f64 }
+
+pub struct Wires { told: f32, gone: Vec<str> }
+
+pub fn no_sprint() -> Sprint { Sprint { look: 0.0, copy: 0.0 } }
+pub fn no_wires() -> Wires { Wires { told: 0.0, gone: [] } }
+
+// Speed.
+
+pub fn run_sprint(size: str) -> Sprint needs { stage.Page } {
+    let n = std.num.parse_u64(size) ?? 1000
+    stage.Page.lab("sprint")
+    let none: Vec<f64> = []
+    let _ = stage.Page.ask("fill", n.to_f32(), 0.0, 0, mut none)
+    let s = race()
+    for each in ["10", "1000", "100000"] { stage.Page.set("size-$each", "on", if each == size { "on" } else { "" }) }
+    stage.Page.words("look-ms", length(s.look))
+    stage.Page.words("copy-ms", length(s.copy))
+    s
+}
+
+/// The best of several turns each, because a browser speeds code up as it runs.
+fn race() -> Sprint needs { stage.Page } {
+    let best = Sprint { look: time("look"), copy: time("copy") }
+    for _ in 0..6u64 {
+        let l = time("look")
+        let c = time("copy")
+        if l < best.look { best.look = l }
+        if c < best.copy { best.copy = c }
+    }
+    best
+}
+
+/// A browser's clock is coarse, so this repeats the work until it has taken 5 ms.
+fn time(what: str) -> f64 needs { stage.Page } {
+    let none: Vec<f64> = []
+    let times: f32 = 1.0
+    loop {
+        let began = stage.Page.clock()
+        let _ = stage.Page.ask(what, times, 0.0, 0, mut none)
+        let took = stage.Page.clock() - began
+        if took > 5.0 || times > 4_000_000.0 { return took / times.to_f64() }
+        times *= 4.0
+    }
+}
+
+fn length(ms: f64) -> str {
+    let ns = (ms * 1_000_000.0).to_u64()
+    if ns < 10 { return "$ns.${(ms * 10_000_000.0).to_u64() % 10} ns" }
+    if ns < 10_000 { "$ns ns" } else if ns < 10_000_000 { "${ns / 1000} µs" } else { "${ns / 1_000_000} ms" }
+}
+
+/// Two dots on two tracks, at the speeds just measured. The quicker one takes a second a lap.
+pub fn draw_sprint(s: Sprint, f: stage.Box, view: stage.View) needs { stage.Page } {
+    if s.look == 0.0 || s.copy == 0.0 { return }
+    let best = if s.look < s.copy { s.look } else { s.copy }
+    draw_lane(f, 0.3, 0xE0213C, (best / s.look).to_f32(), view)
+    draw_lane(f, 0.72, 0xE2A14A, (best / s.copy).to_f32(), view)
+}
+
+fn draw_lane(f: stage.Box, at: f32, color: u32, speed: f32, view: stage.View) needs { stage.Page } {
+    let y = f.y + f.h * at
+    stage.Page.ink(0x38262A, 1.0, 2.0)
+    stage.Page.line([f.x, y, f.x + f.w, y])
+    let far = if view.still { speed } else { (view.now * speed) - (view.now * speed).floor() }
+    stage.Page.ink(color, 1.0, 1.0)
+    stage.Page.ball(f.x + f.w * far, y, 11.0, if color == 0xE0213C { 0xFF4A5C } else { 0xFFC878 }, if color == 0xE0213C { 0x74071A } else { 0x7A4A10 })
+}
+
+// Edges.
+
+const WIRES: [str; 5] = ["fill", "uniform", "line", "disc", "label"]
+
+pub fn cut(mut w: Wires, name: str) needs { stage.Page } {
+    let before = w.gone.len()
+    w.gone.retain { g => g != name }
+    let gone = w.gone.len() == before
+    if gone { w.gone.push(name.clone()) }
+    stage.Page.cut(name, if gone { 1 } else { 0 })
+    stage.Page.set("wire-$name", "gone", if gone { "yes" } else { "" })
+    stage.Page.words("wires-say", if w.gone.is_empty() { "Cut one." } else { "Blood is still asking. Nobody answers." })
+}
+
+/// Once a second, how often Blood asked for each thing.
+pub fn tell_wires(mut w: Wires, now: f32) needs { stage.Page } {
+    if now - w.told < 1.0 { return }
+    let span = now - w.told
+    w.told = now
+    for name in WIRES {
+        let n = stage.Page.tally(name)
+        if span < 3.0 { stage.Page.words("count-$name", "${(n.to_f32() / span + 0.5).to_u64()}") }
+    }
+}

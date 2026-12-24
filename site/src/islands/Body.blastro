@@ -6,14 +6,14 @@ enum Msg { Touch(str) }
 
 fn on(mut s: State, msg: Msg) { match msg { .Touch(id) => s.on = id.clone() } }
 
-struct Part { id: str, name: str, ask: str, at: str }
+pub struct Part { pub id: str, pub name: str, pub ask: str, pub at: str }
 pub struct Link { pub a: str, pub b: str, pub why: str }
 
 fn part(id: str, name: str, ask: str, at: str) -> Part { Part { id: id.clone(), name: name.clone(), ask: ask.clone(), at: at.clone() } }
 fn link(a: str, b: str, why: str) -> Link { Link { a: a.clone(), b: b.clone(), why: why.clone() } }
 
 // `at` is left and top on a wide screen, then on a tall one, in percent.
-fn parts() -> Vec<Part> {
+pub fn parts() -> Vec<Part> {
     [
         part("memory", "Memory", "Who lets go?", "--x:50;--y:20;--tx:50;--ty:17"),
         part("values", "Values", "What is a value?", "--x:27;--y:11;--tx:18;--ty:5"),
@@ -35,27 +35,27 @@ fn parts() -> Vec<Part> {
 
 pub fn links() -> Vec<Link> {
     [
-        link("memory", "values", "A plain number is copied. A value that holds memory has exactly one owner."),
-        link("memory", "failure", "When a function fails halfway, whatever it owned is still let go."),
-        link("memory", "tasks", "One writer or many readers. The rule that protects your list from you also protects it from another task."),
-        link("memory", "machine", "No garbage collector ships with your program. This heart is a 28-kilobyte file."),
-        link("memory", "speed", "Blood never copies behind your back to keep a value alive. You ask for a copy, so you can find the slow ones."),
-        link("values", "shapes", "Every shape is built from smaller values."),
-        link("shapes", "failure", "An error is an ordinary type, and the compiler checks that you handled each kind."),
-        link("shapes", "traits", "Blood can read a type and write its JSON, command-line or HTTP code for you."),
-        link("shapes", "proof", "A type can refuse a number outside its limits, so some mistakes never reach a test."),
-        link("failure", "tasks", "When one task fails, the rest of its group is cancelled, and nothing continues until they stop."),
-        link("tests", "proof", "A test tries some inputs. A model check visits every state a finite model can reach."),
-        link("tests", "effects", "A function lists the clock, disk or network it uses, so a test can hand it a fake one."),
-        link("tests", "changes", "If nothing a test depends on has changed, Blood doesn't run it again."),
-        link("effects", "tasks", "Starting a task is one more thing a function has to ask for."),
-        link("effects", "packages", "A package has to declare the outside powers it wants, and you decide."),
-        link("effects", "edges", "Code from outside Blood appears in the same list as the clock and the disk."),
-        link("packages", "edges", "A package can't bring in native code unless you allow it by name."),
-        link("edges", "places", "This page is outside Blood. The heart reaches it through a few declared functions."),
-        link("places", "machine", "The same source becomes a program for your laptop or a file for your browser."),
-        link("machine", "speed", "Blood can show you the machine instructions any function became."),
-        link("traits", "machine", "The code it writes is ordinary Blood, compiled like your own."),
+        link("memory", "values", "Numbers are copied. A list has one owner."),
+        link("memory", "failure", "A function that fails still lets go."),
+        link("memory", "tasks", "One writer, or many readers."),
+        link("memory", "machine", "No garbage collector. This heart is 28 KB."),
+        link("memory", "speed", "You ask for every copy."),
+        link("values", "shapes", "Shapes are made of values."),
+        link("shapes", "failure", "An error is an ordinary type."),
+        link("shapes", "traits", "Blood reads the type and writes the code."),
+        link("shapes", "proof", "A type can refuse a number."),
+        link("failure", "tasks", "One fails and the rest stop."),
+        link("tests", "proof", "Some inputs, or every state."),
+        link("tests", "effects", "A test can hand over a fake clock."),
+        link("tests", "changes", "Nothing changed, nothing reruns."),
+        link("effects", "tasks", "Starting a task needs permission."),
+        link("effects", "packages", "A package asks. You decide."),
+        link("effects", "edges", "Outside code is on the same list."),
+        link("packages", "edges", "Native code needs your yes."),
+        link("edges", "places", "This page is outside Blood."),
+        link("places", "machine", "One source, many machines."),
+        link("machine", "speed", "Blood can show you the instructions."),
+        link("traits", "machine", "What Blood writes compiles like yours."),
     ]
 }
 
@@ -73,14 +73,14 @@ fn near(a: str, b: str) -> bool {
 ---
 <div class="body" data-on={s.on}>
   {#for p in parts()}
-    <button class="part" id={"part-${p.id}"} style={p.at} ?data-open={p.id == "memory"} ?data-near={near(p.id, s.on)} aria-pressed={if p.id == s.on { "true" } else { "false" }} on:click={.Touch(p.id.clone())}>{p.name}</button>
+    <button class="part" id={"part-${p.id}"} style={p.at} ?data-near={near(p.id, s.on)} aria-pressed={if p.id == s.on { "true" } else { "false" }} on:click={.Touch(p.id.clone())}>{p.name}</button>
   {/for}
 </div>
 <div class="about" role="status">
   {#for p in parts()}
     {#if p.id == s.on}
       <h3>{p.ask}</h3>
-      {#if p.id != "memory"}<p class="fact">This part isn't open yet. Here is what it touches.</p>{/if}
+      <a class="in" href={if p.id == "memory" { "/#beat" } else { "/${p.id}/" }}>Go in</a>
     {/if}
   {/for}
   <ul>

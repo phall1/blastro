@@ -1,0 +1,13 @@
+namespace edits
+
+fn beat(ms: u64) -> u64 { 60_000 / ms }
+fn effort(rate: u64) -> u64 { rate * 100 / 190 }
+fn zone(ms: u64) -> u64 { effort(beat(ms)) / 20 }
+fn oxygen(air: u64) -> u64 { air * 21 / 100 }
+fn strain(ms: u64, air: u64) -> u64 { zone(ms) * 21 / oxygen(air) }
+
+test "test_beat" { assert beat(1000) == 60 }
+test "test_effort" { assert effort(95) == 50 }
+test "test_zone" { assert zone(600) == 2 }
+test "test_oxygen" { assert oxygen(100) == 21 }
+test "test_strain" { assert strain(600, 100) == 2 }

@@ -1,0 +1,37 @@
+/// Four tasks on real threads, joined three ways. Prints when each one stopped, and how.
+namespace flow
+
+@derive(Copy, Show) struct Blocked { task: u64 }
+
+const TIMES: [i64; 4] = [40, 10, 25, 60]
+
+/// 0 while running, 1 finished, 2 failed, 3 cancelled.
+struct Log { began: u64, ends: [std.sync.Atomic<u64>; 4], how: [std.sync.Atomic<u64>; 4] }
+
+fn stamp(log: Log, i: u64, how: u64) {
+    log.how[i].store(how, .Release)
+    log.ends[i].store((std.perf.now_ns() - log.began) / 100_000, .Release)
+}
+
+fn task(log: Log, i: u64, fails_too: bool) -> u64 needs { std.tasks.Tasks } fails { Blocked } {
+    try { std.tasks.sleep(std.time.millis(TIMES[i]))? } catch { _ => { stamp(log, i, 3); fail Blocked { task: i } } }
+    if fails_too && i == 1 { stamp(log, i, 2); fail Blocked { task: i } }
+    stamp(log, i, 1)
+    i
+}
+
+fn run(mode: u64, f: bool) needs { std.sys.Stdio, std.tasks.Tasks } fails { std.sys.IoError } {
+    let log = Log { began: std.perf.now_ns(), ends: [std.sync.Atomic.new(0u64), std.sync.Atomic.new(0u64), std.sync.Atomic.new(0u64), std.sync.Atomic.new(0u64)], how: [std.sync.Atomic.new(0u64), std.sync.Atomic.new(0u64), std.sync.Atomic.new(0u64), std.sync.Atomic.new(0u64)] }
+    let answer = try {
+        if mode == 0 { let (a, b, c, d) = all { task(log, 0, f)?, task(log, 1, f)?, task(log, 2, f)?, task(log, 3, f)? }; a + b + c + d + 10 }
+        else if mode == 1 { race { task(log, 0, f)?, task(log, 1, f)?, task(log, 2, f)?, task(log, 3, f)? } }
+        else { race_ok { task(log, 0, f)?, task(log, 1, f)?, task(log, 2, f)?, task(log, 3, f)? } }
+    } catch { Blocked { task } => 20 + task }
+    let row = "$mode ${if f { 1u64 } else { 0u64 }} $answer"
+    for i in 0..4u64 { row.push(" ${log.ends[i].load(.Acquire)}:${log.how[i].load(.Acquire)}") }
+    std.sys.Stdio.write_out("$row\n")?
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    provide { std.tasks.PoolTasks } { for mode in 0..3u64 { run(mode, false)?; run(mode, true)? } }
+}

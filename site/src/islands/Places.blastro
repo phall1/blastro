@@ -1,0 +1,24 @@
+---
+state { on: u64 = 0, at: u64 = 0 }
+
+@derive(std.Json)
+enum Msg { Go(u64), Look(u64) }
+
+fn on(mut s: State, msg: Msg) { match msg { .Go(n) => { s.on = n; s.at = 0 }, .Look(n) => s.at = n } }
+
+const HOMES: [str; 3] = ["PC", "phone or Mac", "this browser"]
+
+fn native(n: u64) -> Vec<str> { lines_of(match n { 0 => X86, 1 => ARM, _ => WASM }) }
+fn half(line: str, n: u64) -> str { line.split("|")[n].clone() }
+---
+<div class="toy">
+  <div class="chips">
+    {#for i in 0..3u64}<button on:click={.Go(i)} aria-pressed={if s.on == i { "true" } else { "false" }}>{HOMES[i]}</button>{/for}
+  </div>
+  {#let rows = native(s.on)}
+  <div class="bytes">
+    {#for i in 0..rows.len()}<button on:click={.Look(i)} aria-pressed={if s.at == i { "true" } else { "false" }}>{half(rows[i], 0)}</button>{/for}
+  </div>
+  <p class="result small" role="status">{half(rows[s.at], 1)}</p>
+  <p class="say">One function. Touch any piece.</p>
+</div>

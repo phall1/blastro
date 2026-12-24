@@ -1,0 +1,169 @@
+/// Written by `blood run evidence.main`. Every line here is something a real run said.
+namespace islands
+
+/// How four real threads ended: join, whether one fails, answer, then tenths of a millisecond and ending for each.
+pub const FLOW: str = r#"0 0 16 420:1 129:1 279:1 621:1
+0 1 21 102:3 102:2 103:3 102:3
+1 0 1 102:3 102:1 102:3 102:3
+1 1 21 102:3 101:2 102:3 102:3
+2 0 1 127:3 125:1 126:3 126:3
+2 1 2 278:3 106:2 278:1 278:3"#
+
+/// What broke `weaker`: the number of tries, then the two inputs.
+pub const EQUAL: str = r#"338 127 127"#
+
+/// The model checker's count for the guarded valves.
+pub const VALVES: str = r#"6 states, 10 steps"#
+
+/// For each edited function, the tests Blood ran again.
+pub const EDITS: str = r#"beat beat zone strain
+effort effort zone strain
+zone zone strain
+oxygen oxygen strain
+strain strain"#
+
+/// What Blood said for each grant: none, files, network, both.
+pub const GRANTS: str = r#"error: blood/visitor/package.blood: dependency 'stranger' requires capabilities .Fs, .Net, not granted in Dep { name: "stranger", caps: [...] }
+error: blood/visitor/package.blood: dependency 'stranger' requires capability .Net, not granted in Dep { name: "stranger", caps: [...] }
+error: blood/visitor/package.blood: dependency 'stranger' requires capability .Fs, not granted in Dep { name: "stranger", caps: [...] }
+ok: check"#
+
+/// A `match` that misses a case.
+pub const RACING: str = r#"non_exhaustive_match: no arm matches `Racing`; add an arm for each, or a `_ =>` arm"#
+
+/// The function that breaks.
+pub const WEAKER: str = r#"fn weaker(a: u64, b: u64) -> u64 {
+    if a < b { a } else if b < a { b } else { 0 }
+}"#
+
+/// The function every machine below runs.
+pub const TOTAL: str = r#"fn total(beats: [u32]) -> u32 {
+    let all: u32 = 0
+    for b in beats { all += b }
+    all
+}"#
+
+/// `total` for linux-x64, built with `--dev`: bytes, then what they mean.
+pub const DRAFT: str = r#"55|pushq %rbp
+48 89 e5|movq %rsp, %rbp
+48 83 ec 60|subq $0x60, %rsp
+48 89 75 b0|movq %rsi, -0x50(%rbp)
+48 89 7d b8|movq %rdi, -0x48(%rbp)
+48 8b 45 b8|movq -0x48(%rbp), %rax
+48 8b 4d b0|movq -0x50(%rbp), %rcx
+c7 45 fc 00 00 00 00|movl $0x0, -0x4(%rbp)
+48 89 4d f0|movq %rcx, -0x10(%rbp)
+48 89 45 e8|movq %rax, -0x18(%rbp)
+48 8b 45 f0|movq -0x10(%rbp), %rax
+48 89 45 d8|movq %rax, -0x28(%rbp)
+48 c7 45 e0 00 00 00 00|movq $0x0, -0x20(%rbp)
+48 8b 45 e0|movq -0x20(%rbp), %rax
+48 3b 45 d8|cmpq -0x28(%rbp), %rax
+73 22|jae 0xb1a3
+48 8b 45 e0|movq -0x20(%rbp), %rax
+48 83 c0 01|addq $0x1, %rax
+48 89 45 d0|movq %rax, -0x30(%rbp)
+48 8b 4d e0|movq -0x20(%rbp), %rcx
+48 8b 45 e8|movq -0x18(%rbp), %rax
+8b 04 88|movl (%rax,%rcx,4), %eax
+89 45 c8|movl %eax, -0x38(%rbp)
+8b 45 c8|movl -0x38(%rbp), %eax
+89 45 cc|movl %eax, -0x34(%rbp)
+eb 0c|jmp 0xb1af
+eb 2e|jmp 0xb1d3
+48 8b 45 d0|movq -0x30(%rbp), %rax
+48 89 45 e0|movq %rax, -0x20(%rbp)
+eb c8|jmp 0xb177
+8b 45 fc|movl -0x4(%rbp), %eax
+03 45 cc|addl -0x34(%rbp), %eax
+89 45 ac|movl %eax, -0x54(%rbp)
+0f 92 c0|setb %al
+72 02|jb 0xb1bf
+eb 0c|jmp 0xb1cb
+48 8d 3d fa 6f ff ff|leaq -0x9006(%rip), %rdi
+e8 d5 cb ff ff|callq 0x7da0
+8b 45 ac|movl -0x54(%rbp), %eax
+89 45 fc|movl %eax, -0x4(%rbp)
+eb d2|jmp 0xb1a5
+8b 45 fc|movl -0x4(%rbp), %eax
+48 83 c4 60|addq $0x60, %rsp
+5d|popq %rbp
+c3|retq"#
+
+/// `total` for linux-x64, built with `--release`: bytes, then what they mean.
+pub const X86: str = r#"31 c0|xorl %eax, %eax
+48 85 f6|testq %rsi, %rsi
+74 16|je 0x82dd
+31 c9|xorl %ecx, %ecx
+0f 1f 80 00 00 00 00|nopl (%rax)
+03 04 8f|addl (%rdi,%rcx,4), %eax
+72 09|jb 0x82de
+48 ff c1|incq %rcx
+48 39 ce|cmpq %rcx, %rsi
+75 f3|jne 0x82d0
+c3|retq
+55|pushq %rbp
+48 89 e5|movq %rsp, %rbp
+48 8d 3d 87 9a ff ff|leaq -0x6579(%rip), %rdi
+e8 c2 d6 ff ff|callq 0x59b0"#
+
+/// `total` for linux-arm64, built with `--release`: bytes, then what they mean.
+pub const ARM: str = r#"a9bf7bfd|stp x29, x30, [sp, #-0x10]!
+910003fd|mov x29, sp
+2a1f03e8|mov w8, wzr
+b40000c1|cbz x1, 0x24
+b8404409|ldr w9, [x0], #0x4
+2b090108|adds w8, w8, w9
+540000c2|b.hs 0x30
+f1000421|subs x1, x1, #0x1
+54ffff81|b.ne 0x10
+2a0803e0|mov w0, w8
+a8c17bfd|ldp x29, x30, [sp], #0x10
+d65f03c0|ret
+90000000|adrp x0, 0x0
+91000000|add x0, x0, #0x0
+94000000|bl 0x38"#
+
+/// `total` for wasm32, built with `--release`: bytes, then what they mean.
+pub const WASM: str = r#"02 40|block
+20 01|local.get 1
+50|i64.eqz
+45|i32.eqz
+0d 00|br_if    0
+41 00|i32.const 0
+0f|return
+0b|end
+41 00|i32.const 0
+21 02|local.set 2
+02 40|block
+03 40|loop
+20 02|local.get 2
+20 00|local.get 0
+28 02 00|i32.load 0
+6a|i32.add
+22 03|local.tee 3
+20 02|local.get 2
+49|i32.lt_u
+0d 01|br_if    1
+20 00|local.get 0
+41 04|i32.const 4
+6a|i32.add
+21 00|local.set 0
+20 03|local.get 3
+21 02|local.set 2
+20 01|local.get 1
+42 7f|i64.const -1
+7c|i64.add
+22 01|local.tee 1
+42 00|i64.const 0
+52|i64.ne
+0d 00|br_if    0
+0b|end
+20 03|local.get 3
+0f|return
+0b|end
+41 a7 ed f6 da 07|i32.const 2069739175
+41 07|i32.const 7
+10 88 80 80 80 00|call 8
+00|unreachable
+0b|end"#

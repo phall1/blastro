@@ -1,0 +1,50 @@
+---
+state { at: u64 = 0, seen: u64 = 1, guard: bool = false, all: bool = false, stuck: bool = false }
+
+@derive(std.Json)
+enum Msg { Act(u64), Guard, All, Reset }
+
+fn on(mut s: State, msg: Msg) {
+    match msg {
+        .Act(n) => if turn(valves_at(s.at), n, s.guard) is .Some(v) { s.at = place_of(v); s.seen = s.seen | (1u64 << s.at); s.stuck = false } else { s.stuck = true }
+        .Guard => { s.guard = !s.guard; s.at = 0; s.seen = 1; s.all = false; s.stuck = false }
+        .All => { s.all = true; s.seen = reach(s.guard) }
+        .Reset => { s.at = 0; s.seen = 1; s.all = false; s.stuck = false }
+    }
+}
+
+const ACTS: [str; 4] = ["inlet", "outlet", "fill", "squeeze"]
+
+fn bad(n: u64) -> bool { n & 3 == 3 }
+fn left(n: u64) -> u64 { match n & 3 { 0 => 14, 1 => 38, 2 => 38, _ => 62 } + (if n >= 4 { 24u64 } else { 0u64 }) }
+fn top(n: u64) -> u64 { match n & 3 { 0 => 50, 1 => 18, 2 => 82, _ => 50 } + (if n >= 4 { 0u64 } else { 0u64 }) }
+fn seen(s: State, n: u64) -> bool { s.seen & (1u64 << n) != 0 }
+fn steps() -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    for n in 0..8u64 { for a in 0..4u64 { if turn(valves_at(n), a, false) is .Some(v) { if a > 1 || place_of(v) > n { out.push((n, place_of(v))) } } } }
+    out
+}
+
+fn told(s: State) -> str {
+    if s.all && s.guard { return "Every order tried: $VALVES. Never both open." }
+    if s.all { return "Every order tried. Two steps are enough to kill it." }
+    if bad(s.at) { return "Both open. The blood runs backwards." }
+    if s.stuck { return if s.guard { "The guard says no." } else { "Nothing happens." } }
+    "Don't open both."
+}
+---
+<div class="toy">
+  <div class="graph">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{#for e in steps()}<line x1={left(e.0)} y1={top(e.0)} x2={left(e.1)} y2={top(e.1)} ?data-on={seen(s, e.0) && seen(s, e.1)}></line>{/for}</svg>
+    {#for n in 0..8u64}<i style={"left:${left(n)}%;top:${top(n)}%"} ?data-seen={seen(s, n)} ?data-bad={bad(n)} ?data-here={n == s.at && !s.all}></i>{/for}
+  </div>
+  <div class="chips">
+    {#for i in 0..4u64}<button on:click={.Act(i)} aria-pressed={if (i == 0 && s.at & 1 != 0) || (i == 1 && s.at & 2 != 0) { "true" } else { "false" }}>{ACTS[i]}</button>{/for}
+  </div>
+  <p class="say loud" ?data-bad={bad(s.at) || (s.all && !s.guard)} role="status">{told(s)}</p>
+  <div class="chips">
+    <button class="act" on:click={.All}>Try every order</button>
+    <button on:click={.Guard} aria-pressed={if s.guard { "true" } else { "false" }}>guard</button>
+    <button on:click={.Reset}>start over</button>
+  </div>
+</div>

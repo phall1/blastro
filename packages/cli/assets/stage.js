@@ -48,8 +48,8 @@ class Stage extends HTMLElement {
   }
 
   imports(me) {
-    const pen = this.pen, $ = (at, n) => document.getElementById(me.text(at, n)), shape = (draw) => { pen.beginPath(); draw(); };
-    return {
+    const calls = {}, gone = new Set(), pen = this.pen, $ = (at, n) => document.getElementById(me.text(at, n)), shape = (draw) => { pen.beginPath(); draw(); };
+    const page = {
       page_words: (i, n, t, m) => { const e = $(i, n), s = me.text(t, m); if (e && e.textContent !== s) e.textContent = s; },
       page_set: (i, n, k, l, v, m) => $(i, n)?.setAttribute(`data-${me.text(k, l)}`, me.text(v, m)),
       page_hide: (i, n, hidden) => { const e = $(i, n); if (e) e.hidden = !!hidden; },
@@ -81,7 +81,12 @@ class Stage extends HTMLElement {
       page_peek: (at) => { const m = new DataView(this.lab.x.memory.buffer); return at + 4 <= m.byteLength ? m.getFloat32(at, true) : 0; },
       page_list: (line, owner, at, len, room) => me.report(line, owner, at >>> 0, Number(len), room),
       page_number: (line, value) => { me.reports.push([line, 99, value, 0, 0]); },
+      page_clock: () => performance.now(),
+      page_tally: (at, n) => { const k = `page_${me.text(at, n)}`, all = calls[k] ?? 0; calls[k] = 0; return all; },
+      page_cut: (at, n, off) => gone[off ? "add" : "delete"](`page_${me.text(at, n)}`),
     };
+    for (const [k, f] of Object.entries(page)) page[k] = (...a) => { calls[k] = (calls[k] ?? 0) + 1; return gone.has(k) ? 0 : f(...a); };
+    return page;
   }
 
   /** Answers 0 without a graphics card, 1 for a slow one and 2 for a fast one. */

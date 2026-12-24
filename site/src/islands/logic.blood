@@ -1,0 +1,71 @@
+/// The small programs inside the parts. Pages show this source, and the islands run it.
+namespace islands
+
+// Effects.
+
+pub service Air { fn thickness() -> u64 }
+
+pub layer Beach: Air { fn thickness() -> u64 { 100 } }
+pub layer Summit: Air { fn thickness() -> u64 { 33 } }
+pub layer Moon: Air { fn thickness() -> u64 { 0 } }
+pub layer Dial(n: u64): Air { fn thickness() -> u64 { n } }
+
+pub fn rate() -> u64 needs { Air } {
+    let air = Air.thickness()
+    if air < 20 { 0 } else { 60 + (100 - air) }
+}
+
+// Failure.
+
+@derive(Copy) pub enum Trouble { NotANumber, TooFast { rate: u64 } }
+
+pub fn chart(text: str) -> u64 fails { Trouble } {
+    safe(number(text)?)?
+}
+
+pub fn number(text: str) -> u64 fails { Trouble } {
+    try { std.num.parse_u64(text.trim())? } catch { _ => fail .NotANumber }
+}
+
+pub fn safe(rate: u64) -> u64 fails { Trouble } {
+    if rate > 220 { fail .TooFast { rate } }
+    rate
+}
+
+// Tests.
+
+pub fn weaker(a: u64, b: u64) -> u64 {
+    if a < b { a } else if b < a { b } else { 0 }
+}
+
+// Proof. `evidence/blood/valves` gives the same rules to the model checker.
+
+@derive(Copy, Eq) pub struct Valves { pub inlet: bool, pub outlet: bool, pub full: bool }
+
+pub fn turn(v: Valves, act: u64, guard: bool) -> Option<Valves> {
+    match act {
+        0 => if guard && !v.inlet && v.outlet { .None } else { .Some(Valves { inlet: !v.inlet, ..v }) }
+        1 => if guard && !v.outlet && v.inlet { .None } else { .Some(Valves { outlet: !v.outlet, ..v }) }
+        2 => if v.inlet && !v.full { .Some(Valves { full: true, ..v }) } else { .None }
+        _ => if v.outlet && v.full { .Some(Valves { full: false, ..v }) } else { .None }
+    }
+}
+
+fn valves_at(n: u64) -> Valves { Valves { inlet: n & 1 != 0, outlet: n & 2 != 0, full: n & 4 != 0 } }
+fn place_of(v: Valves) -> u64 { (if v.inlet { 1u64 } else { 0u64 }) + (if v.outlet { 2u64 } else { 0u64 }) + (if v.full { 4u64 } else { 0u64 }) }
+
+/// Every state some order of actions can reach, as one bit each.
+fn reach(guard: bool) -> u64 {
+    let seen: u64 = 1
+    for _ in 0..8u64 {
+        for n in 0..8u64 {
+            if seen & (1u64 << n) == 0 { continue }
+            for act in 0..4u64 { if turn(valves_at(n), act, guard) is .Some(v) { seen = seen | (1u64 << place_of(v)) } }
+        }
+    }
+    seen
+}
+
+fn lines_of(text: str) -> Vec<str> { [l.clone() for l in text.lines()] }
+fn words_of(text: str) -> Vec<str> { [w.clone() for w in text.split(" ")] }
+fn number_at(words: Vec<str>, i: u64) -> u64 { if i < words.len() { std.num.parse_u64(words[i]) ?? 0 } else { 0 } }

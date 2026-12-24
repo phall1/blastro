@@ -1,0 +1,15 @@
+namespace equal
+
+// show
+fn weaker(a: u64, b: u64) -> u64 {
+    if a < b { a } else if b < a { b } else { 0 }
+}
+
+test "one of them is the answer" (seed: u64, mut random: std.Tape) {
+    let a = random.pick(200)
+    let b = random.pick(200)
+    let w = weaker(a, b)
+    let fine = w == a || w == b
+    assert fine
+}
+// end

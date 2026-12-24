@@ -1,0 +1,32 @@
+---
+state { a: u64 = 40, b: u64 = 90, tries: u64 = 0, found: bool = false, told: bool = false }
+
+@derive(std.Json)
+enum Msg { A(str), B(str), Tell }
+
+fn on(mut s: State, msg: Msg) {
+    match msg {
+        .A(v) => { s.a = std.num.parse_u64(v) ?? s.a; s.tries += 1 }
+        .B(v) => { s.b = std.num.parse_u64(v) ?? s.b; s.tries += 1 }
+        .Tell => s.told = true
+    }
+    if wrong(s.a, s.b) { s.found = true }
+}
+
+fn wrong(a: u64, b: u64) -> bool { let w = weaker(a, b); w != a && w != b }
+---
+<div class="toy">
+  <div class="dials">
+    <label>a <input type="range" min="0" max="199" value={s.a} on:input={.A(blastro.VALUE)}><output>{s.a}</output></label>
+    <label>b <input type="range" min="0" max="199" value={s.b} on:input={.B(blastro.VALUE)}><output>{s.b}</output></label>
+  </div>
+  <p class="result" ?data-bad={wrong(s.a, s.b)} role="status">{weaker(s.a, s.b)}</p>
+  <p class="say">{if wrong(s.a, s.b) { "Broke it. It took you ${s.tries} tries." } else if s.found { "Fine again." } else if s.tries > 0 { "Fine. ${s.tries} tries." } else { "One pair in two hundred breaks it. Find one." }}</p>
+  {#if s.told}
+    {#let hit = words_of(EQUAL)}
+    <div class="dots many">{#for i in 0..number_at(hit, 0)}<i ?data-bad={i + 1 == number_at(hit, 0)}></i>{/for}</div>
+    <p class="say">Blood broke it on try {hit[0]}: {hit[1]} and {hit[2]}.</p>
+  {:else}
+    <button class="act" on:click={.Tell}>Let Blood try</button>
+  {/if}
+</div>

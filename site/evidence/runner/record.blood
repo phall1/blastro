@@ -1,0 +1,97 @@
+/// Recordings the islands replay, written as Blood constants.
+namespace evidence
+
+const RECORDED: str = "../src/islands/recorded.blood"
+
+fn record() needs { std.sys.Host } fails { std.sys.IoError, std.Malformed } {
+    let out: str = "/// Written by `blood run evidence.main`. Every line here is something a real run said.\nnamespace islands\n"
+    keep(mut out, "FLOW", "How four real threads ended: join, whether one fails, answer, then tenths of a millisecond and ending for each.", said(["blood", "run", "flow.main"])?)
+    keep(mut out, "EQUAL", "What broke `weaker`: the number of tries, then the two inputs.", equal()?)
+    keep(mut out, "VALVES", "The model checker's count for the guarded valves.", between(said(["blood", "test", "blood/valves", "--show-output"])?, "valves.blood:29: ", "\n"))
+    keep(mut out, "EDITS", "For each edited function, the tests Blood ran again.", edits()?)
+    keep(mut out, "GRANTS", "What Blood said for each grant: none, files, network, both.", grants()?)
+    keep(mut out, "RACING", "A `match` that misses a case.", between(said(["blood", "check", "shapes"])?, "rejected ", " ("))
+    keep(mut out, "WEAKER", "The function that breaks.", shown(std.sys.Fs.read_text("blood/equal/equal.blood")?, "").split("\n\n")[0].clone())
+    keep(mut out, "TOTAL", "The function every machine below runs.", shown(std.sys.Fs.read_text("blood/machine/machine.blood")?, ""))
+    for m in [("DRAFT", "machine.main", "--dev", "linux-x64", "exe"), ("X86", "machine.main", "--release", "linux-x64", "exe"), ("ARM", "machine.main", "--release", "linux-arm64", "staticlib"), ("WASM", "machine.machine_total", "--release", "wasm32", "cdylib")] {
+        let _ = said(["blood", "build", m.1.clone(), m.2.clone(), "--symbols", "--target", m.3.clone(), "--emit", m.4.clone(), "-o", "bin/m"])?
+        keep(mut out, m.0, "`total` for ${m.3}, built with `${m.2}`: bytes, then what they mean.", listing(said(["llvm-objdump-21", "-d", "bin/m"])?, if m.0 == "DRAFT" { "total" } else { "hide" }))
+    }
+    std.sys.write_text(RECORDED, out)?
+}
+
+fn keep(mut out: str, name: str, about: str, text: str) {
+    out.push("\n/// $about\npub const $name: str = r#\"${text.trim_end()}\"#\n")
+}
+
+fn between(text: str, from: str, to: str) -> str {
+    let start = text.find(from) ?? text.len()
+    if start == text.len() { return "" }
+    let at = start + from.len()
+    text[at..text.find_from(to, at) ?? text.len()].clone()
+}
+
+fn equal() -> str needs { std.sys.Host } fails { std.sys.IoError } {
+    let report = said(["blood", "test", "blood/equal", "--seeds", "0:1000"])?
+    let line = between(report, "original: ", "\n")
+    let token = line.split("_")
+    "${between(report, "cases=", " ")} ${token[token.len() - 2]} ${token[token.len() - 1]}"
+}
+
+const PROJECT: str = "blood/edits/edits.blood"
+
+/// Changes one function at a time, in a way that keeps its answer, and asks which tests ran again.
+fn edits() -> str needs { std.sys.Host } fails { std.sys.IoError, std.Malformed } {
+    let before = std.sys.Fs.read_text(PROJECT)?
+    let out: str = ""
+    for name in ["beat", "effort", "zone", "oxygen", "strain"] {
+        std.sys.write_text(PROJECT, before)?
+        let _ = said(["blood", "test", "blood/edits"])?
+        let start = before.find("fn $name(") ?? 0
+        let end = before.find_from(" }", start) ?? 0
+        std.sys.write_text(PROJECT, "${before[0..end]} + 0${before[end..before.len()]}")?
+        let report = said(["blood", "--json", "test", "blood/edits"])?
+        out.push(name)
+        for t in ["beat", "effort", "zone", "oxygen", "strain"] {
+            if between(report, "\"name\":\"edits.test_$t\"", "\"replay_passed\"").contains("\"cached\":false") { out.push(" $t") }
+        }
+        out.push("\n")
+    }
+    std.sys.write_text(PROJECT, before)?
+    out
+}
+
+const VISITOR: str = "blood/visitor/package.blood"
+
+fn grants() -> str needs { std.sys.Host } fails { std.sys.IoError, std.Malformed } {
+    let before = std.sys.Fs.read_text(VISITOR)?
+    let out: str = ""
+    for caps in ["", ".Fs", ".Net", ".Fs, .Net"] {
+        std.sys.write_text(VISITOR, before.replace("caps: [.Fs, .Net]", "caps: [$caps]"))?
+        out.push(said(["blood", "check", "visitor"])?.lines()[0])
+        out.push("\n")
+    }
+    std.sys.write_text(VISITOR, before)?
+    out
+}
+
+/// `total` in a disassembly, one instruction a line, up to the padding after it.
+fn listing(text: str, name: str) -> str {
+    let out: str = ""
+    let on = false
+    for line in text.lines() {
+        if line.contains("machine.${name}$$") && line.ends_with(">:") { on = true; continue }
+        if !on { continue }
+        if line.trim().is_empty() || line.contains("int3") { break }
+        let colon = line.find(":") ?? line.len()
+        if colon + 2 > line.len() { continue }
+        let rest = line[colon + 2..line.len()].clone()
+        let tab = rest.find("\t") ?? rest.len()
+        if tab == rest.len() { continue }
+        let means = rest[tab + 1..rest.len()].clone()
+        let end = std.num.min<u64>(means.find(" <") ?? means.len(), means.find("  #") ?? means.len())
+        let what = means[0..end].clone().replace("\t", " ")
+        out.push("${rest[0..tab].trim()}|${what.trim()}\n")
+    }
+    out
+}

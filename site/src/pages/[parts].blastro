@@ -1,0 +1,53 @@
+---
+props { entry: blastro.Entry }
+let all = islands.parts()
+let me = all[all.find_index { (p: islands.Part) -> bool => p.id == entry.slug } ?? 0].clone()
+let near: Vec<islands.Part> = []
+for l in islands.links() { for p in all { if (l.a == me.id && l.b == p.id) || (l.b == me.id && l.a == p.id) { near.push(p.clone()) } } }
+let live = me.id == "speed" || me.id == "edges"
+---
+<Layout title={"${me.name} | Blood Institute"} about={me.ask} scene={if live { me.id.clone() } else { "solo" }}>
+  <b-stage program="show" with="heart sprint"></b-stage>
+  <button id="press" data-hold aria-label="Press the heart"></button>
+  <main>
+    <section class="part-page" id={if live { me.id.clone() } else { "solo" }} data-scene={if live { me.id.clone() } else { "solo" }}>
+      <h1>{me.ask}</h1>
+      {#if me.id == "values"}<Values client:load/>{/if}
+      {#if me.id == "shapes"}<Shapes client:load/>{/if}
+      {#if me.id == "traits"}<Traits client:load/>{/if}
+      {#if me.id == "failure"}<pre><code>{@html blastro.Site.source("logic", "chart")}{@html blastro.Site.source("logic", "safe")}</code></pre><Failure client:load/>{/if}
+      {#if me.id == "effects"}<pre><code>{@html blastro.Site.source("logic", "rate")}</code></pre><Effects client:load/>{/if}
+      {#if me.id == "tasks"}<Tasks client:load/>{/if}
+      {#if me.id == "tests"}<pre><code>{@html blastro.Site.source("logic", "weaker")}</code></pre><Tests client:load/>{/if}
+      {#if me.id == "proof"}<Proof client:load/>{/if}
+      {#if me.id == "changes"}<Changes client:load/>{/if}
+      {#if me.id == "packages"}<Packages client:load/>{/if}
+      {#if me.id == "places"}<Places client:load/>{/if}
+      {#if me.id == "machine"}<Machine client:load/>{/if}
+      {#if me.id == "edges"}
+        <div class="toy">
+          <div id="field"></div>
+          <div class="wires">
+            <button id="wire-fill">heart <span id="count-fill">0</span></button>
+            <button id="wire-uniform">its shape <span id="count-uniform">0</span></button>
+            <button id="wire-line">line <span id="count-line">0</span></button>
+            <button id="wire-disc">dot <span id="count-disc">0</span></button>
+            <button id="wire-label">words <span id="count-label">0</span></button>
+          </div>
+          <p class="say">Calls a second, from Blood to your browser. Blood can't check what happens out here.</p>
+          <p class="result small" id="wires-say" role="status">Cut one.</p>
+        </div>
+      {/if}
+      {#if me.id == "speed"}
+        <pre><code>{@html blastro.Site.source("sprint", "look")}{@html blastro.Site.source("sprint", "copy")}</code></pre>
+        <div class="toy">
+          <div class="chips"><button id="size-10">10 beats</button><button id="size-1000">1,000</button><button id="size-100000">100,000</button></div>
+          <div id="field"></div>
+          <dl class="reads"><div><dt>look</dt><dd id="look-ms"></dd></div><div><dt>copy</dt><dd id="copy-ms"></dd></div></dl>
+          <p class="say">Timed on your device, just now.</p>
+        </div>
+      {/if}
+      <nav class="on"><a href="/#all">map</a>{#for p in near}<a href={if p.id == "memory" { "/#beat" } else { "/${p.id}/" }}>{p.name}</a>{/for}</nav>
+    </section>
+  </main>
+</Layout>

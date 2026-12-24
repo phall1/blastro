@@ -1,0 +1,20 @@
+namespace machine
+
+// show
+fn total(beats: [u32]) -> u32 {
+    let all: u32 = 0
+    for b in beats { all += b }
+    all
+}
+// end
+
+@inline(never) fn hide(beats: [u32]) -> u32 { total(beats) }
+
+@export("machine_total")
+pub fn machine_total(beats: [u32]) -> u32 { hide(beats) }
+
+pub fn main() -> u8 {
+    let v: Vec<u32> = []
+    for i in 0..40u32 { v.push(i) }
+    if hide(v).black_box() == 780 { 0 } else { 1 }
+}

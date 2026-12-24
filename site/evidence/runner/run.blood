@@ -1,5 +1,6 @@
-/// Runs every program beside this folder and writes what happened to `content/evidence/`. Start it from
-/// `site/evidence` with `blood run evidence.main`. It needs clang, rustc, node, and go or mise.
+/// Runs every program beside this folder and writes what happened to `content/evidence/` and
+/// `src/islands/recorded.blood`. Start it from
+/// `site/evidence` with `blood run evidence.main`. It needs clang, rustc, node, llvm-objdump-21, and go or mise.
 namespace evidence
 
 const OUT: str = "../content/evidence"
@@ -27,6 +28,7 @@ fn all() needs { std.sys.Host } fails { std.sys.IoError, std.Malformed } {
     page("blood", "blood", blood, "blood/push/push.blood", "    ", first_error(tidy(said(["blood", "run", "push.main"])?)))?
     page("during-blood", "blood", blood, "blood/during/during.blood", "", said(["blood", "run", "during.main"])?)?
     page("edited-blood", "blood", blood, "blood/edited/edited.blood", "", first_error(tidy(said(["blood", "run", "edited.main"])?)))?
+    record()?
     std.sys.Fs.remove_tree("bin")?
 }
 

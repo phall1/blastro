@@ -1,0 +1,42 @@
+---
+state { text: str = "72", plan: u64 = 0 }
+
+@derive(std.Json)
+enum Msg { Type(str), Plan(u64) }
+
+fn on(mut s: State, msg: Msg) {
+    match msg {
+        .Type(t) => s.text = t.clone()
+        .Plan(n) => s.plan = n
+    }
+}
+
+// How far a reading gets: 0 stops at `number`, 1 at `safe`, 2 arrives.
+fn far(text: str) -> u64 { try { let _ = chart(text)?; 2 } catch { Trouble.NotANumber => 0, Trouble.TooFast { .. } => 1 } }
+
+fn outcome(s: State) -> str {
+    if s.plan == 1 { return "${chart(s.text) ?? 60}" }
+    try { "${chart(s.text)?}" } catch {
+        Trouble.NotANumber => if s.plan == 0 { "NotANumber" } else { "\"${s.text}\" isn't a number" }
+        Trouble.TooFast { rate } => if s.plan == 0 { "TooFast" } else { "$rate? Check the machine" }
+    }
+}
+---
+<div class="toy">
+  <div class="chips">
+    {#for t in ["72", "900", "fast"]}<button on:click={.Type(t.clone())} aria-pressed={if s.text == t { "true" } else { "false" }}>{t}</button>{/for}
+    <input class="line-in" value={s.text} aria-label="A reading" maxlength="12" autocomplete="off" spellcheck="false" on:input={.Type(blastro.VALUE)}>
+  </div>
+  {#let n = far(s.text)}
+  <ol class="pipe">
+    <li data-past ?data-stop={n == 0}>number</li>
+    <li ?data-past={n > 0} ?data-stop={n == 1}>safe</li>
+    <li ?data-past={n > 1}>chart</li>
+  </ol>
+  <div class="chips">
+    <button on:click={.Plan(0)} aria-pressed={if s.plan == 0 { "true" } else { "false" }}>chart(text)?</button>
+    <button on:click={.Plan(1)} aria-pressed={if s.plan == 1 { "true" } else { "false" }}>chart(text) ?? 60</button>
+    <button on:click={.Plan(2)} aria-pressed={if s.plan == 2 { "true" } else { "false" }}>catch</button>
+  </div>
+  <p class="result" ?data-bad={n < 2 && s.plan == 0} role="status">{outcome(s)}</p>
+</div>

@@ -1,0 +1,44 @@
+---
+state { join: u64 = 0, fails: bool = false, run: u64 = 0 }
+
+@derive(std.Json)
+enum Msg { Join(u64), Fail, Again }
+
+fn on(mut s: State, msg: Msg) {
+    s.run += 1
+    match msg {
+        .Join(n) => s.join = n
+        .Fail => s.fails = !s.fails
+        .Again => {}
+    }
+}
+
+const JOINS: [str; 3] = ["all", "race", "race_ok"]
+
+fn took(s: State) -> Vec<str> { words_of(lines_of(FLOW)[s.join * 2 + (if s.fails { 1u64 } else { 0u64 })]) }
+fn end_of(word: str) -> u64 { std.num.parse_u64(word.split(":")[0]) ?? 0 }
+fn how_of(word: str) -> str { match word.split(":")[1] { "1" => "done", "2" => "failed", _ => "stopped" } }
+
+fn last(row: Vec<str>) -> u64 { let most: u64 = 0; for i in 3..7u64 { if end_of(row[i]) > most { most = end_of(row[i]) } }; most }
+
+fn answer(s: State) -> str {
+    let n = number_at(took(s), 2)
+    if n == 16 { "all four" } else if n > 19 { "failed" } else { "task ${n + 1}" }
+}
+---
+<div class="toy">
+  <div class="chips">
+    {#for i in 0..3u64}<button on:click={.Join(i)} aria-pressed={if s.join == i { "true" } else { "false" }}>{JOINS[i]}</button>{/for}
+    <button on:click={.Fail} aria-pressed={if s.fails { "true" } else { "false" }}>task 2 fails</button>
+    <button class="act" on:click={.Again}>again</button>
+  </div>
+  {#let row = took(s)}
+  <ol class="lanes">
+    {#for i in 0..4u64}
+      {#let end = end_of(row[i + 3])}
+      <li><span>{i + 1}</span><i id={"lane-${s.run}-$i"} data-how={how_of(row[i + 3])} style={"--w:${end * 100 / 660}%;--t:${end * 4}ms"}></i><em id={"end-${s.run}-$i"} style={"--t:${end * 4}ms"}>{how_of(row[i + 3])} {end / 10} ms</em></li>
+    {/for}
+  </ol>
+  <p class="result late" id={"answer-${s.run}"} style={"--t:${last(row) * 4}ms"} role="status">{answer(s)}</p>
+  <p class="say">Real threads, recorded. Played 40 times slower.</p>
+</div>

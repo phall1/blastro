@@ -10,8 +10,8 @@
 
     <section id="beat" data-scene="beat">
       <div class="words">
-        <h2>A program keeps this heart beating.</h2>
-        <p>It is written in Blood, and your browser is running it now. Change a number.</p>
+        <h2>This heart is a Blood program.</h2>
+        <p>Change a number.</p>
         <pre><code>{@html blastro.Site.source("heart", "squeeze")}</code></pre>
         <div class="dials">
           <label>lub <input id="lub" type="range" min="0" max="1.6" step="0.01" value="1"><output id="lub-is">1.00</output></label>
@@ -26,17 +26,17 @@
         <h2>Press the heart. It remembers.</h2>
         <p id="kept" role="status">Hold longer for a stronger beat.</p>
         <pre><code>{@html blastro.Site.source("heart", "remember")}</code></pre>
-        <p class="fact">These dots are the program's real memory, eight bytes each. The page reads them as the program writes them.</p>
+        <p class="fact">Each dot is eight bytes of its real memory.</p>
       </div>
     </section>
 
     <section id="point" data-scene="point">
       <div class="words">
-        <h2>Now hold on to one beat.</h2>
-        <p id="held" role="status">The page wrote down where the first beat is. Press the heart again.</p>
+        <h2>Hold on to one beat.</h2>
+        <p id="held" role="status">The page saved the first beat's address. Press the heart.</p>
         <p class="read" id="first"><span>first</span> <b id="first-at"></b> <strong id="first-is"></strong></p>
         <div class="refused" id="refused" hidden>
-          <p>Blood won't build a program that does this.</p>
+          <p>Blood won't build this.</p>
           <Ran name="blood"/>
         </div>
       </div>
@@ -55,7 +55,7 @@
     <section id="others" data-scene="others">
       <div class="words wide">
         <h2>Five languages, one mistake.</h2>
-        <p>Hold on to the first beat, add another, then change the first beat to 0.2. What does the one you held say?</p>
+        <p>Hold beat one. Add a beat. Set beat one to 0.2. Read what you held.</p>
         <div class="tabs">
           <label><input type="radio" name="tongue" value="c" checked>C</label>
           <label><input type="radio" name="tongue" value="go">Go</label>
@@ -63,32 +63,32 @@
           <label><input type="radio" name="tongue" value="rust">Rust</label>
           <label><input type="radio" name="tongue" value="blood">Blood</label>
         </div>
-        <div data-tongue="c"><h3>A different number every time.</h3><p>The list moved, and the held beat points at memory that belongs to nobody. Turn on optimization and it says 0.8, which looks fine and is also wrong.</p><Ran name="c"/></div>
-        <div data-tongue="go"><h3>0.8. There are two first beats now.</h3><p>The list moved, and the old copy stayed alive because something still points at it. Nothing crashes. The two copies just disagree from here on.</p><Ran name="go"/></div>
-        <div data-tongue="javascript"><h3>0.2. JavaScript gets it right.</h3><p>Each beat is an object of its own, so growing the list moves nothing you hold. In return, a garbage collector has to find dead beats later.</p><Ran name="javascript"/></div>
-        <div data-tongue="rust"><h3>It won't build.</h3><p>Rust sees that the list could move while you hold a beat, so there is nothing to run. This is the idea Blood builds on.</p><Ran name="rust"/></div>
-        <div data-tongue="blood"><h3>It won't build.</h3><p>Same answer as Rust, for the same reason.</p><Ran name="blood"/></div>
+        <div data-tongue="c"><h3>A different number every time.</h3><p>It reads freed memory.</p><Ran name="c"/></div>
+        <div data-tongue="go"><h3>0.8. Now there are two first beats.</h3><p>The list moved. You kept the old one.</p><Ran name="go"/></div>
+        <div data-tongue="javascript"><h3>0.2. JavaScript gets it right.</h3><p>Nothing you hold moves. A garbage collector cleans up later.</p><Ran name="javascript"/></div>
+        <div data-tongue="rust"><h3>It won't build.</h3><p>The list could move while you hold a beat.</p><Ran name="rust"/></div>
+        <div data-tongue="blood"><h3>It won't build.</h3><p>Same reason as Rust.</p><Ran name="blood"/></div>
       </div>
     </section>
 
     <section id="part" data-scene="part">
       <div class="words wide">
-        <h2>Then Blood goes its own way.</h2>
-        <p>Hold a beat while another function changes the heart's rate. The beats never move, so this is safe.</p>
+        <h2>Where Rust and Blood disagree.</h2>
+        <p>Hold a beat while <code>quicken</code> changes the rate. The beats never move.</p>
         <div class="tabs">
           <label><input type="radio" name="way" value="rust" checked>Rust</label>
           <label><input type="radio" name="way" value="blood">Blood</label>
           <label><input type="radio" name="way" value="edited">The price</label>
         </div>
-        <div data-way="rust"><h3>Rust refuses.</h3><p>It reads only the first line of <code>quicken</code>, which says it may change anything in the heart.</p><Ran name="during-rust"/></div>
-        <div data-way="blood"><h3>Blood runs it.</h3><p>It reads the body of <code>quicken</code> too, and sees that it changes the rate and nothing else.</p><Ran name="during-blood"/></div>
-        <div data-way="edited"><h3>One new line breaks a function you didn't touch.</h3><p>Now <code>quicken</code> empties the list. Its first line is the same, but <code>during</code> no longer builds. In Rust, a change like this can't break the caller.</p><Ran name="edited-blood"/></div>
-        <p class="fact">Blood's checker is young. It still lets some unsafe programs through, and <a href="https://github.com/anomalyco/blood/blob/HEAD/.github/SECURITY.md">its authors say so</a>.</p>
+        <div data-way="rust"><h3>Rust refuses.</h3><p>It reads the first line of <code>quicken</code>.</p><Ran name="during-rust"/></div>
+        <div data-way="blood"><h3>Blood runs it.</h3><p>It reads all of <code>quicken</code>.</p><Ran name="during-blood"/></div>
+        <div data-way="edited"><h3>One new line breaks a function you didn't touch.</h3><p><code>quicken</code> now empties the list, so <code>during</code> won't build. In Rust it can't break the caller this way.</p><Ran name="edited-blood"/></div>
+        <p class="fact">Blood's checker still lets <a href="https://github.com/anomalyco/blood/blob/HEAD/.github/SECURITY.md">some unsafe programs</a> through.</p>
       </div>
     </section>
 
     <section id="all" data-scene="all">
-      <h2>You have seen one part. Touch another.</h2>
+      <h2>Touch another part.</h2>
       <Body client:visible/>
       <footer>
         <p>The heart is <a href="https://github.com/phall1/blastro/blob/main/site/src/programs/heart.blood">one Blood file</a>. The site is built with <a href="https://github.com/phall1/blastro">Blastro</a>. We ran <a href="https://github.com/phall1/blastro/tree/main/site/evidence">every program shown here</a>.</p>

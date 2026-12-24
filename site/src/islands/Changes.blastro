@@ -1,0 +1,29 @@
+---
+state { on: str = "" }
+
+@derive(std.Json)
+enum Msg { Edit(str) }
+
+fn on(mut s: State, msg: Msg) { match msg { .Edit(n) => s.on = n.clone() } }
+
+struct Spot { name: str, x: u64, y: u64 }
+fn spot(name: str, x: u64, y: u64) -> Spot { Spot { name: name.clone(), x, y } }
+fn spots() -> Vec<Spot> { [spot("beat", 14, 22), spot("effort", 14, 58), spot("oxygen", 50, 86), spot("zone", 50, 40), spot("strain", 86, 58)] }
+fn calls() -> Vec<(u64, u64)> { [(0, 3), (1, 3), (3, 4), (2, 4)] }
+
+fn again(on: str) -> Vec<str> {
+    for l in lines_of(EDITS) { let w = words_of(l); if w[0] == on { return [w[i].clone() for i in 1..w.len()] } }
+    []
+}
+fn has(all: Vec<str>, name: str) -> bool { for a in all { if a == name { return true } }; false }
+---
+<div class="toy">
+  {#let ran = again(s.on)}
+  {#let at = spots()}
+  <div class="graph">
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{#for c in calls()}<line x1={at[c.0].x} y1={at[c.0].y} x2={at[c.1].x} y2={at[c.1].y} ?data-on={has(ran, at[c.0].name) && has(ran, at[c.1].name)}></line>{/for}</svg>
+    {#for p in spots()}<button class="part" style={"left:${p.x}%;top:${p.y}%"} on:click={.Edit(p.name.clone())} aria-pressed={if s.on == p.name { "true" } else { "false" }} ?data-near={has(ran, p.name)}>{p.name}</button>{/for}
+  </div>
+  <p class="result" role="status">{if s.on.is_empty() { "Edit one." } else { "${ran.len()} of 5" }}</p>
+  <p class="say">{if s.on.is_empty() { "Each function has a test." } else { "tests ran again. Blood kept the rest." }}</p>
+</div>

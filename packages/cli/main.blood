@@ -167,7 +167,7 @@ priv fn build(site: str, dist: str, extra: str) needs { std.sys.Fs, std.sys.Env,
     let sheet = "/_b/site.${blastro.compiler.scope_of(plan.css)}.css"
     std.sys.write_text("$next$sheet", plan.css)?
     let render = std.sys.command(std.sys.Fs.resolve("$work/render")?)
-    for a in ["$site/content", next.clone(), "<link rel=\"stylesheet\" href=\"$sheet\">$extra", "$site/src/programs"] { std.sys.arg(mut render, a) }
+    for a in ["$site/content", next.clone(), "<link rel=\"stylesheet\" href=\"$sheet\">$extra", "$site/src"] { std.sys.arg(mut render, a) }
     let done = std.sys.Process.run_status(render)?
     if !succeeded(done.status) { fail Stop { message: "a page failed to render:\n${done.stderr}" } }
     let bad = broken(next)?

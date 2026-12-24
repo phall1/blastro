@@ -22,8 +22,14 @@ pub fn files(dir: str, suffix: str) -> Vec<str> needs { std.sys.Fs } fails { std
 priv fn walk(dir: str, under: str, suffix: str, mut found: Vec<str>) needs { std.sys.Fs } fails { std.sys.IoError } {
     for e in std.sys.Fs.list(std.path.join(dir, under))? {
         let at = if under.is_empty() { e.name.clone() } else { "$under/${e.name}" }
-        if e.kind is .Dir { walk(dir, at, suffix, mut found)? } else if e.name.ends_with(suffix) { found.push(at) }
+        let linked = e.kind is .Symlink && leads_to_dir(std.path.join(dir, at))
+        if e.kind is .Dir || linked { walk(dir, at, suffix, mut found)? } else if e.name.ends_with(suffix) { found.push(at) }
     }
+}
+
+/// A link that leads nowhere, such as an editor's lock file, is no directory.
+priv fn leads_to_dir(link: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(link))?.kind is .Dir } catch { std.sys.IoError { .. } => false }
 }
 
 /// `blog/[writing]` becomes `BlogWriting`.

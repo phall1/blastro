@@ -1,7 +1,7 @@
 /// Blastro: a web framework in Blood. Pages are typed functions, islands are WebAssembly.
 Workspace {
     members: ["packages/*"]
-    toolchain: "0.0.19"
+    toolchain: "0.0.22"
     grants: [
         Grant { via: ["http", "schedule"], caps: [.Clock] }
         Grant { via: ["http", "tls"], caps: [.Fs] }

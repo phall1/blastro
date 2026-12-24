@@ -60,7 +60,7 @@ priv fn copy_tree(from: str, to: str, suffix: str) needs { std.sys.Fs } fails { 
 priv fn generate(site: str, plan: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError, std.Malformed } {
     let work = "$site/.blastro/work"
     let root = home()?
-    put("$work/workspace.blood", "Workspace { members: [\"app\", \"islands\", \"browser\", \"lib/*\"], toolchain: \"0.0.19\" }\n")?
+    put("$work/workspace.blood", "Workspace { members: [\"app\", \"islands\", \"browser\", \"lib/*\"], toolchain: \"0.0.22\" }\n")?
     put("$work/app/package.blood", "Package { name: \"site\", entry: \"site.main\", deps: [Dep { name: \"blastro\" }, Dep { name: \"blastro.site\", caps: [.Fs] }, Dep { name: \"islands\" }] }\n")?
     put("$work/islands/package.blood", "Package { name: \"islands\", caps: [], deps: [Dep { name: \"blastro\" }] }\n")?
     put("$work/browser/package.blood", "Package { name: \"browser\", caps: [], deps: [Dep { name: \"blastro\" }, Dep { name: \"islands\" }], ffi: Ffi { symbols: [\"blastro_step\"] } }\n")?

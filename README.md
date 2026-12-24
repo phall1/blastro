@@ -54,7 +54,7 @@ Load one with `client:load`, `client:idle` or `client:visible`. All the islands 
 
 ## Start
 
-You need Linux or macOS, [Blood](https://github.com/anomalyco/blood#get-started) 0.0.19, Clang and `wasm-ld`. Clang 21 works. Clang 18 is too old for islands.
+You need Linux or macOS, [Blood](https://github.com/anomalyco/blood#get-started) 0.0.22, Clang and `wasm-ld`. Clang 21 works. Clang 18 is too old for islands.
 
 ```sh
 git clone https://github.com/phall1/blastro && cd blastro

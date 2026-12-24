@@ -2,7 +2,7 @@
 
 A web framework written in [Blood](https://github.com/anomalyco/blood). Pages are typed functions. Interactive parts are WebAssembly. There is no Node, no `node_modules` and no JavaScript framework.
 
-The Blood Institute, a set of interactive lessons built with Blastro, is in [`site/`](site). We are redesigning it, so [blood.institute](https://blood.institute) shows only a heart for now.
+The Blood Institute, a site that opens up one small Blood program, is in [`site/`](site). We are redesigning it, so [blood.institute](https://blood.institute) shows only a heart for now.
 
 > Early and experimental. Blood is pre-alpha, and so is this. Static sites only, for now.
 
@@ -78,10 +78,13 @@ blood build blastro.cli.main -o build/blastro
 | `src/pages/notes/[notes].blastro` | one page per file in `content/notes/`, passed as `entry` |
 | `src/components/*.blastro` | components, with `props { .. }` and `<slot/>` |
 | `src/islands/*.blastro` | islands |
-| `src/**/*.blood` | your own Blood, in `namespace site` (`islands` under `src/islands/`) |
+| `src/programs/NAME.blood` | your own Blood program, compiled to `/_b/NAME.wasm` |
+| `src/**/*.blood` | other Blood of yours, in `namespace site` (`islands` under `src/islands/`) |
 | `src/styles/*.css` | global styles; a `<style>` in a component only affects that component |
 | `content/NAME/*.md` | a collection: flat `key: value` front matter, then Markdown |
 | `public/` | copied as is |
+
+A program is `namespace NAME`, exports functions called `NAME_*`, and may ask the page for functions called `page_*`. A page loads it with a script of its own. `blastro.Site.source("NAME", "beat")` gives a page the highlighted source of `fn beat`, without lines that end in `// hide`, and the build fails if there is no such function.
 
 In markup: `{value}` is escaped, `{@html value}` isn't, `?name={bool}` adds or drops an attribute, and `{#if}`, `{:else}`, `{#for}` and `{#let}` do what they say. In an island, `on:EVENT={.Msg}` sends a message, `on:every-1000={.Tick}` sends one each second, and `blastro.VALUE` stands for an input's text.
 

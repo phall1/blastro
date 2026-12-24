@@ -1,0 +1,13 @@
+namespace push
+
+struct Beat { at: f32, force: f32 }
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let beats: Vec<Beat> = []
+    for i in 0..7u64 { beats.push(Beat { at: i.to_f32(), force: 0.8 }) }
+    // show
+    let first: view Beat = beats[0]
+    beats.push(Beat { at: 7.0, force: 0.5 })
+    beats[0].force = 0.2
+    std.sys.Stdio.write_out("${first.force}\n")?
+}

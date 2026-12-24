@@ -1,7 +1,1 @@
-<Layout title="Page not found | Blood Institute" about="This page doesn't exist.">
-  <article class="card">
-    <h1>Page not found</h1>
-    <p>This address has no page. The lessons are on the front page.</p>
-    <p><a class="cta" href="/">See the lessons</a></p>
-  </article>
-</Layout>
+<Layout title="Not found | Blood Institute" about="There is no page at this address."><main class="lost"><h1>Nothing lives here.</h1><p><a href="/">Back to the heart</a></p></main></Layout>

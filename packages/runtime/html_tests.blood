@@ -20,3 +20,10 @@ test "a reply that doesn't fit says how much room it needs" {
     assert reply_into("hello", mut small) == 5
     assert small[0] == 0
 }
+
+test "a quote is one whole function, without its hidden lines" {
+    let code = "fn a() { 1 }\npub fn b(\n    x: u64) {\n    look(x) // hide\n    x\n}\nfn c() {}\n"
+    assert quote(code, "a") == "fn a() { 1 }\n"
+    assert quote(code, "b") == "pub fn b(\n    x: u64) {\n    x\n}\n"
+    assert quote(code, "d") == ""
+}

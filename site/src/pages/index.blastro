@@ -1,32 +1,101 @@
----
-let lessons = blastro.Site.entries("lessons")
----
-<Layout title="Blood Institute: interactive lessons in the Blood language" about="Five free, interactive lessons about the Blood programming language. Every example runs in your browser." place="theatre">
-  <section class="theatre">
-    <canvas id="heart" aria-hidden="true"></canvas>
-    <h1>Blood <span>Institute</span></h1>
-    <div class="lede">
-      <p>Five interactive lessons about <a href="https://blood-lang.org">Blood</a>, a programming language. They are free and run in your browser.</p>
-      <p>If you can read JavaScript, Python or Go, you know enough to start.</p>
-      <p><a class="cta" href="/lessons/ownership/">Start with ownership</a></p>
-    </div>
-    <button id="poke" class="poke" aria-label="Press the heart"></button>
-    <p class="vitals"><b id="bpm">58</b> bpm <button id="sound" aria-pressed="false">sound on</button></p>
-  </section>
-  <section class="list" id="lessons">
-    <h2>Lessons</h2>
-    <ol>
-      {#for l in lessons}
-        <li><a href={"/lessons/${l.slug}/"} data-lesson={l.slug}><span>{l.field("order")}</span><strong>{l.field("title")}</strong><em>{l.field("line")}</em></a></li>
-      {/for}
-    </ol>
-  </section>
-  <section class="under">
-    <h2>How this site works</h2>
-    <div>
-      <p>We wrote each example in Blood and compiled it to WebAssembly. It records every state, so <kbd>Backspace</kbd> undoes your last step in any lesson.</p>
-      <p>We built the site with <a href="https://github.com/phall1/blastro">Blastro</a>, a web framework written in Blood. <a href="https://github.com/phall1/blastro/tree/main/site">Read the source of this site</a>.</p>
-    </div>
-  </section>
-  <script type="module" src="/heart.js"></script>
+<Layout title="Blood Institute" about="One small program, opened up. See how the Blood programming language works by looking inside a beating heart.">
+  <canvas id="heart" aria-hidden="true"></canvas>
+  <canvas id="memory" aria-hidden="true"></canvas>
+  <div id="field" aria-hidden="true"></div>
+  <button id="press" aria-label="Press the heart"></button>
+  <main>
+    <section id="rise" data-scene="rise">
+      <h1>Blood Institute</h1>
+      <a class="in" href="#beat">Go in</a>
+    </section>
+
+    <section id="beat" data-scene="beat">
+      <div class="words">
+        <h2>A program keeps this heart beating.</h2>
+        <p>It is written in Blood, and your browser is running it now. Change a number.</p>
+        <pre><code>{@html blastro.Site.source("heart", "squeeze")}</code></pre>
+        <div class="dials">
+          <label>lub <input id="lub" type="range" min="0" max="1.6" step="0.01" value="1"><output>1.00</output></label>
+          <label>dub <input id="dub" type="range" min="0" max="1.6" step="0.01" value="0.55"><output>0.55</output></label>
+          <label>beats a minute <input id="rate" type="range" min="20" max="180" step="1" value="58"><output>58</output></label>
+        </div>
+      </div>
+    </section>
+
+    <section id="keep" data-scene="keep">
+      <div class="words">
+        <h2>Press the heart. It remembers.</h2>
+        <p id="kept" role="status">Hold longer for a stronger beat.</p>
+        <pre><code>{@html blastro.Site.source("heart", "remember")}</code></pre>
+        <p class="fact">These dots are the program's real memory, eight bytes each. The page reads them as the program writes them.</p>
+      </div>
+    </section>
+
+    <section id="point" data-scene="point">
+      <div class="words">
+        <h2>Now hold on to one beat.</h2>
+        <p id="held" role="status">The page wrote down where the first beat is. Press the heart again.</p>
+        <p class="read" id="first"><span>first</span> <b id="first-at"></b> <strong id="first-is"></strong></p>
+        <div class="refused" id="refused" hidden>
+          <p>Blood won't build a program that does this.</p>
+          <Ran name="blood"/>
+        </div>
+      </div>
+    </section>
+
+    <section id="leave" data-scene="leave">
+      <div class="words">
+        <h2>Something has to let go.</h2>
+        <p id="told" role="status">Step through the program.</p>
+        <pre id="walk"><code>{@html blastro.Site.source("heart", "visit")}{@html blastro.Site.source("heart", "archive")}</code></pre>
+        <div class="step"><button id="back" aria-label="Previous line">&#8593;</button><button id="next">Next line</button></div>
+        <p class="read" id="owner"><span>owner</span> <b id="owner-is"></b></p>
+      </div>
+    </section>
+
+    <section id="others" data-scene="others">
+      <div class="words wide">
+        <h2>Five languages, one mistake.</h2>
+        <p>Hold on to the first beat, add another, then change the first beat to 0.2. What does the one you held say?</p>
+        <div class="tabs">
+          <label><input type="radio" name="tongue" value="c" checked>C</label>
+          <label><input type="radio" name="tongue" value="go">Go</label>
+          <label><input type="radio" name="tongue" value="javascript">JavaScript</label>
+          <label><input type="radio" name="tongue" value="rust">Rust</label>
+          <label><input type="radio" name="tongue" value="blood">Blood</label>
+        </div>
+        <div data-tongue="c"><h3>A different number every time.</h3><p>The list moved, and the held beat points at memory that belongs to nobody. Turn on optimization and it says 0.8, which looks fine and is also wrong.</p><Ran name="c"/></div>
+        <div data-tongue="go"><h3>0.8. There are two first beats now.</h3><p>The list moved, and the old copy stayed alive because something still points at it. Nothing crashes. The two copies just disagree from here on.</p><Ran name="go"/></div>
+        <div data-tongue="javascript"><h3>0.2. JavaScript gets it right.</h3><p>Each beat is an object of its own, so growing the list moves nothing you hold. In return, a garbage collector has to find dead beats later.</p><Ran name="javascript"/></div>
+        <div data-tongue="rust"><h3>It won't build.</h3><p>Rust sees that the list could move while you hold a beat, so there is nothing to run. This is the idea Blood builds on.</p><Ran name="rust"/></div>
+        <div data-tongue="blood"><h3>It won't build.</h3><p>Same answer as Rust, for the same reason.</p><Ran name="blood"/></div>
+      </div>
+    </section>
+
+    <section id="part" data-scene="part">
+      <div class="words wide">
+        <h2>Then Blood goes its own way.</h2>
+        <p>Hold a beat while another function changes the heart's rate. The beats never move, so this is safe.</p>
+        <div class="tabs">
+          <label><input type="radio" name="way" value="rust" checked>Rust</label>
+          <label><input type="radio" name="way" value="blood">Blood</label>
+          <label><input type="radio" name="way" value="edited">The price</label>
+        </div>
+        <div data-way="rust"><h3>Rust refuses.</h3><p>It reads only the first line of <code>quicken</code>, which says it may change anything in the heart.</p><Ran name="during-rust"/></div>
+        <div data-way="blood"><h3>Blood runs it.</h3><p>It reads the body of <code>quicken</code> too, and sees that it changes the rate and nothing else.</p><Ran name="during-blood"/></div>
+        <div data-way="edited"><h3>One new line breaks a function you didn't touch.</h3><p>Now <code>quicken</code> empties the list. Its first line is the same, but <code>during</code> no longer builds. In Rust, a change like this can't break the caller.</p><Ran name="edited-blood"/></div>
+        <p class="fact">Blood's checker is young. It still lets some unsafe programs through, and <a href="https://github.com/anomalyco/blood/blob/HEAD/.github/SECURITY.md">its authors say so</a>.</p>
+      </div>
+    </section>
+
+    <section id="all" data-scene="all">
+      <h2>You have seen one part. Touch another.</h2>
+      <Body client:visible/>
+      <footer>
+        <p>The heart is <a href="https://github.com/phall1/blastro/blob/main/site/src/programs/heart.blood">one Blood file</a>. The site is built with <a href="https://github.com/phall1/blastro">Blastro</a>. We ran <a href="https://github.com/phall1/blastro/tree/main/site/evidence">every program shown here</a>.</p>
+        <p>Thanks to <a href="https://x.com/kitlangton">Kit Langton</a>, whose <a href="https://effect.institute">effect.institute</a> started this.</p>
+      </footer>
+    </section>
+  </main>
+  <script type="module" src="/stage.js"></script>
 </Layout>

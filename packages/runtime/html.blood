@@ -91,4 +91,19 @@ pub fn Entry.field(e: Entry, name: str) -> str {
 pub service Site {
     /// Every entry of `content/NAME`, ordered by its `order` field and then its slug.
     fn entries(collection: str) -> Vec<Entry>
+    /// The highlighted source of `fn NAME` in `src/programs/PROGRAM.blood`, for a page to show.
+    fn source(program: str, name: str) -> str
+}
+
+/// `fn NAME` in `code`, or an empty string. Lines ending in `// hide` are left out.
+pub fn quote(code: str, name: str) -> str {
+    let out: str = ""
+    let inside = false
+    for line in code.lines() {
+        if line.starts_with("fn $name(") || line.starts_with("pub fn $name(") { inside = true }
+        if !inside { continue }
+        if !line.ends_with("// hide") { out.push(line); out.push("\n") }
+        if line == "}" || (line.contains("fn $name(") && line.ends_with("}")) { return out }
+    }
+    ""
 }

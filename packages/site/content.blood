@@ -4,8 +4,23 @@ namespace blastro.site
 pub struct Collection { pub name: str, pub entries: Vec<blastro.Entry> }
 
 /// Answers `blastro.Site` from collections read once at startup.
-pub layer Shelf(move shelf: Vec<Collection>): blastro.Site {
+pub layer Shelf(move shelf: Vec<Collection>, move programs: Vec<(str, str)>): blastro.Site {
     fn entries(collection: str) -> Vec<blastro.Entry> { entries_of(shelf, collection) }
+    fn source(program: str, name: str) -> str {
+        let out = blastro.Html.new()
+        for p in programs { if p.0 == program { code(mut out, "blood", blastro.quote(p.1, name)) } }
+        out.finish()
+    }
+}
+
+/// Every `NAME.blood` in `root`, as its name and text.
+pub fn programs(root: str) -> Vec<(str, str)> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let found: Vec<(str, str)> = []
+    if !std.sys.Fs.exists(root)? { return found }
+    for file in std.sys.Fs.list(root)? {
+        if file.name.ends_with(".blood") { found.push((file.name[0..file.name.len() - 6].clone(), std.sys.Fs.read_text(std.path.join(root, file.name))?)) }
+    }
+    found
 }
 
 pub fn entries_of(shelf: Vec<Collection>, name: str) -> Vec<blastro.Entry> {

@@ -1,0 +1,1 @@
+Package { name: "edited", entry: "edited.main" }

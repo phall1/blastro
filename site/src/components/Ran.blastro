@@ -1,0 +1,12 @@
+---
+props { name: str }
+let all = blastro.Site.entries("evidence")
+let e = all[all.find_index { (e: blastro.Entry) -> bool => e.slug == name } ?? 0].clone()
+let cut = e.html.find("<hr>") ?? e.html.len()
+let code = e.html[0..cut].clone()
+let said = e.html[std.num.min<u64>(cut + 4, e.html.len())..e.html.len()].clone()
+---
+<div class="ran">
+  {@html code}
+  <div class="said"><p>{e.field("version")} says</p>{@html said}</div>
+</div>

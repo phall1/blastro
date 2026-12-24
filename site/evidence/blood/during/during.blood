@@ -1,0 +1,21 @@
+namespace during
+
+struct Beat { force: f32 }
+struct Heart { beats: Vec<Beat>, rate: u64 }
+
+// show
+fn quicken(mut heart: Heart) {
+    heart.rate += 1
+}
+
+fn during(mut heart: Heart) -> f32 {
+    let first: view Beat = heart.beats[0]
+    quicken(mut heart)
+    first.force
+}
+// end
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let heart = Heart { beats: [Beat { force: 0.8 }], rate: 58 }
+    std.sys.Stdio.write_out("${during(mut heart)}\n")?
+}

@@ -1,0 +1,384 @@
+/// Three pacemakers race to start each heartbeat. The spark crosses the muscle by Barkley's model of
+/// excitable tissue, so a badly timed touch can really send it in circles.
+namespace pace
+
+const GW: u64 = 132
+const GH: u64 = 148
+const FINE: u64 = 3
+const PW: u64 = 396
+const PH: u64 = 444
+/// How far one grid cell reaches in the heart's own units.
+const CELL: f32 = 0.0167
+
+const DUE: [f32; 3] = [0.86, 1.33, 2.0]
+const SPOTS: [(f32, f32); 3] = [(-0.5, -0.5), (-0.17, -0.2), (0.16, 0.42)]
+const NAMES: [str; 3] = ["sinus", "junction", "ventricle"]
+const MODES: [str; 3] = ["race_ok", "race", "all"]
+
+@derive(Copy) struct Wall { part: u32, r: f32, g: f32, b: f32, grain: f32, lit: f32, solid: f32, calm: u32 }
+
+/// The four cells beside a cell. Where the muscle ends, a cell is its own neighbour.
+@derive(Copy) struct Ties { w: u32, e: u32, n: u32, s: u32 }
+
+pub struct Pace {
+    u: Vec<f32>, v: Vec<f32>, next: Vec<f32>, part: Vec<u32>, live: Vec<u32>, ties: Vec<Ties>, glow: Vec<f32>, haze: Vec<f32>, stir: Vec<f32>
+    walls: Vec<Wall>, rows: u64, pixels: Vec<u32>
+    now: f32, began: f32, mode: u64, dead: [bool; 3], ends: f32, winner: u64, said: str
+    relay: f32, armed: bool, busy: f32, wild: bool, flash: f32, squeeze: f32, last: f32, gap: f32
+    trace: Vec<f32>, box: stage.Box, hint: bool, held: bool, still: bool, spare: f32
+    record: Vec<u64>, cost: f64, odd: bool
+}
+
+pub fn open() -> Pace {
+    let cells = GW * GH
+    let zero: Vec<f32> = [0.0f32 for _ in 0..cells]
+    Pace {
+        u: zero.clone(), v: zero.clone(), next: zero.clone(), part: [0u32 for _ in 0..cells], live: [], ties: [], glow: zero.clone(), stir: zero.clone(), haze: move zero
+        walls: [], rows: 0, pixels: [0u32 for _ in 0..PW * PH]
+        now: 0.0, began: 0.0, mode: 0, dead: [false, false, false], ends: 0.0, winner: 0, said: ""
+        relay: 0.0, armed: true, busy: 0.0, wild: false, flash: 0.0, squeeze: 0.0, last: 0.0, gap: 0.0
+        trace: [0.0f32 for _ in 0..TRACE], box: stage.Box { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, hint: false, held: false, still: false, spare: 0.0
+        record: recorded(), cost: 0.0, odd: false
+    }
+}
+
+const TRACE: u64 = 420
+
+fn least(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+fn most(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+fn place(col: f32, row: f32) -> (f32, f32) { ((col - 66.0) * CELL, (row - 74.0) * CELL) }
+fn cell(x: f32, y: f32) -> (f32, f32) { (x / CELL + 66.0, y / CELL + 74.0) }
+
+// The race. `evidence/blood/pace` ran it on real threads, and `islands.PACE` is what happened there.
+
+/// When this round ends, and who wins it. 3 is everyone and 4 is nobody.
+fn settle(s: Pace) -> (f32, u64) {
+    let bits: u64 = 0
+    let first: u64 = 3
+    for i in 0..3u64 { if s.dead[i] { bits += 1u64 << i; if first == 3 { first = i } } }
+    let who = s.record[s.mode * 8 + bits]
+    if who < 3 { return (DUE[who], who) }
+    // `race` and `all` stop at the first failure. `race_ok` gives up after the last.
+    (DUE[if who == 3 || s.mode == 0 { 2 } else if s.mode == 1 { 0 } else { first }], who)
+}
+
+fn recorded() -> Vec<u64> {
+    let out: Vec<u64> = []
+    for l in islands.PACE.lines() { out.push(std.num.parse_u64(l[4..l.len()]) ?? 4) }
+    out
+}
+
+pub fn hear(mut s: Pace, what: str, id: str, a: f32, b: f32) needs { stage.Page } {
+    if what == "press" {
+        for i in 0..3u64 {
+            if id == "kill-$i" || id == "line-$i" { s.dead[i] = !s.dead[i]; s.hint = true; tell(mut s) }
+            if id == "mode-$i" { s.mode = i; s.hint = true; s.began = s.now; tell(mut s) }
+        }
+        if id == "shock" { shock(mut s) }
+    }
+    if what == "up" { s.held = false }
+    if what == "down" { s.held = id == "muscle" }
+    if s.held && (what == "down" || what == "move") { spark(mut s, (a - s.box.x) / s.box.w * 132.0, (b - s.box.y) / s.box.h * 148.0, 4.0, 0) }
+}
+
+fn shock(mut s: Pace) needs { stage.Page } {
+    for i in 0..s.u.len() { s.u[i] = 0.0; s.v[i] = 0.35 }
+    s.flash = 1.0
+    s.busy = 0.0
+    s.wild = false
+    s.began = s.now
+    tell(mut s)
+}
+
+/// Sets off the muscle around a point. `part` 0 means whichever chamber is there.
+fn spark(mut s: Pace, x: f32, y: f32, r: f32, part: u32) {
+    for c in s.live {
+        let i = c.to_u64()
+        let (dx, dy) = ((i % GW).to_f32() - x, (i / GW).to_f32() - y)
+        if dx * dx + dy * dy < r * r && (part == 0 || s.part[i] == part) { s.u[i] = 1.0 }
+    }
+}
+
+fn fire(mut s: Pace, who: u64) {
+    let (x, y) = cell(SPOTS[who].0, SPOTS[who].1)
+    if who == 0 { spark(mut s, x, y, 7.0, 1) }
+    if who == 1 { spark(mut s, x, y, 9.0, 1); spark(mut s, x, y, 9.0, 2) }
+    if who == 2 { spark(mut s, x, y, 5.0, 2) }
+}
+
+fn round(mut s: Pace) needs { stage.Page } {
+    let (due, who) = settle(s)
+    if s.now - s.began < due { return }
+    s.began = s.now
+    s.ends = s.now
+    s.winner = who
+    if who == 3 { for i in 0..3u64 { fire(mut s, i) } } else if who < 3 { fire(mut s, who) }
+    if who < 4 { s.gap = if s.last > 0.0 { s.now - s.last } else { 0.0 }; s.last = s.now }
+    tell(mut s)
+}
+
+fn tell(mut s: Pace) needs { stage.Page } {
+    let (due, who) = settle(s)
+    for i in 0..3u64 {
+        stage.Page.set("mode-$i", "on", if i == s.mode { "on" } else { "" })
+        stage.Page.set("kill-$i", "dead", if s.dead[i] { "yes" } else { "" })
+        stage.Page.set("line-$i", "dead", if s.dead[i] { "yes" } else { "" })
+        stage.Page.set("line-$i", "won", if who == i || who == 3 { "yes" } else { "" })
+        stage.Page.words("fate-$i", if s.wild { "shut out" } else if s.mode == 2 && !s.dead[i] && DUE[i] <= due { "done" } else if s.dead[i] { if DUE[i] > due { "cancelled" } else { "failed" } } else if who == i || who == 3 { "wins" } else { "cancelled" })
+    }
+    stage.Page.words("bpm", if s.wild { "?" } else if who == 4 { "0" } else { "${(60.0 / due + 0.5).to_u64()}" })
+    stage.Page.set("bpm", "bad", if who == 4 || s.wild { "yes" } else { "" })
+    stage.Page.hide("shock", if s.wild { 0 } else { 1 })
+    let text = if s.wild { "The spark is chasing its tail." }
+        else if who == 4 && s.dead[0] && s.dead[1] && s.dead[2] { "Nobody left." }
+        else if s.mode == 1 && who == 4 { "The first to finish was dead. race takes it anyway." }
+        else if s.mode == 2 && who == 4 { "all needs all of them." }
+        else if s.mode == 2 { "all waits for the slowest." }
+        else if who == 1 { "The next one takes over." }
+        else if who == 2 { "One left. It is slow, and it is enough." }
+        else if s.mode == 1 { "Same winner. Now kill it." }
+        else if s.hint { "The fastest one wins every beat." }
+        else { "Kill the fastest." }
+    if s.said != text { stage.Page.words("say", text); s.said = text.clone() }
+}
+
+// The muscle.
+
+fn step(mut s: Pace) {
+    // Barkley: a = 0.75, b = 0.03, 1 / epsilon = 50.
+    let dt: f32 = 0.021
+    let spread: f32 = dt / 0.2
+    let k: u64 = 0
+    for c in s.live {
+        let i = c.to_u64()
+        let (u, v) = (s.u[i], s.v[i])
+        let t = s.ties[k]
+        k += 1
+        let around = s.u[t.w.to_u64()] + s.u[t.e.to_u64()] + s.u[t.n.to_u64()] + s.u[t.s.to_u64()] - 4.0 * u
+        let grown = u + dt * 50.0 * u * (1.0 - u) * (u - (v + 0.03) / 0.75) + spread * around
+        s.next[i] = if grown < 0.0 { 0.0 } else if grown > 1.0 { 1.0 } else { grown }
+        s.v[i] = v + dt * (u - v)
+    }
+    std.mem.swap(mut s.u, mut s.next)
+}
+
+/// The atria can't reach the ventricles directly. The spark waits at the junction, then goes through.
+fn cross(mut s: Pace) {
+    let (x, y) = cell(SPOTS[1].0, SPOTS[1].1)
+    let hot = false
+    for c in s.live {
+        let i = c.to_u64()
+        if s.part[i] != 1 || s.u[i] < 0.5 { continue }
+        let (dx, dy) = ((i % GW).to_f32() - x, (i / GW).to_f32() - y)
+        if dx * dx + dy * dy < 81.0 { hot = true; break }
+    }
+    if hot && s.armed && s.relay == 0.0 { s.relay = s.now + 0.12; s.armed = false }
+    if !hot { s.armed = true }
+    if s.relay > 0.0 && s.now >= s.relay { s.relay = 0.0; spark(mut s, x, y, 9.0, 2) }
+}
+
+fn feel(mut s: Pace, dt: f32) needs { stage.Page } {
+    let (hot, all, lead) = (0.0f32, 0.0f32, 0.0f32)
+    for c in s.live {
+        let i = c.to_u64()
+        if s.part[i] == 2 { all += 1.0; hot += s.u[i] }
+        // One lead, from the right shoulder to the left leg.
+        let p = s.part[i]
+        let gx = if s.part[i + 1] == p { s.u[i + 1] - s.u[i] } else { 0.0 }
+        let gy = if s.part[i + GW] == p { s.u[i + GW] - s.u[i] } else { 0.0 }
+        lead -= gx * 0.5 + gy * 0.86
+    }
+    let share = hot / most(1.0, all)
+    s.squeeze += (share - s.squeeze) * least(1.0, dt * 14.0)
+    if share > 0.015 { s.busy += dt } else { s.busy = 0.0 }
+    let wild = s.busy > 1.7
+    if wild != s.wild { s.wild = wild; tell(mut s) }
+    s.spare += dt * 120.0
+    while s.spare >= 1.0 { s.spare -= 1.0; for i in 1..TRACE { s.trace[i - 1] = s.trace[i] }; s.trace[TRACE - 1] = s.trace[TRACE - 2] + (lead / 95.0 - s.trace[TRACE - 2]) * 0.42 }
+}
+
+/// Carves a few rows of the heart each frame, so the page never waits for it.
+fn carve(mut s: Pace, rows: u64) {
+    if s.live.is_empty() {
+        for i in 0..GW * GH {
+            let (x, y) = place((i % GW).to_f32(), (i / GW).to_f32())
+            let edge = i % GW == 0 || i % GW == GW - 1 || i / GW == 0 || i / GW == GH - 1
+            let h = flesh.look(x, y)
+            if !edge && (h.part == 1 || h.part == 2) { s.part[i] = h.part; s.live.push(i.to_u32()) }
+        }
+    }
+    if s.ties.is_empty() {
+        for c in s.live {
+            let i = c.to_u64()
+            let t = Ties { w: tie(s.part, i, i - 1), e: tie(s.part, i, i + 1), n: tie(s.part, i, i - GW), s: tie(s.part, i, i + GW) }
+            s.ties.push(t)
+        }
+    }
+    for _ in 0..rows {
+        if s.rows == PH { return }
+        for col in 0..PW {
+            let (x, y) = place((col.to_f32() + 0.5) / 3.0 - 0.5, (s.rows.to_f32() + 0.5) / 3.0 - 0.5)
+            let h = flesh.look(x, y)
+            s.walls.push(wall(h))
+        }
+        s.rows += 1
+    }
+}
+
+fn tie(part: Vec<u32>, i: u64, j: u64) -> u32 { if part[i] == part[j] { j.to_u32() } else { i.to_u32() } }
+
+/// The muscle's colour when nothing is happening in it.
+fn wall(h: flesh.Hit) -> Wall {
+    let skin = h.light * (0.72 + 0.5 * h.grain)
+    let (r, g, b) = if h.part == 3 { (0.4 * skin, 0.1 * skin, 0.115 * skin) } else if h.part == 1 { (0.5 * skin, 0.062 * skin, 0.085 * skin) } else { (0.46 * skin, 0.035 * skin, 0.06 * skin) }
+    r += h.vein * h.light * 0.3 + h.rim * 0.2 + h.shine * 0.62
+    g += h.vein * h.light * 0.05 + h.rim * 0.016 + h.shine * 0.5
+    b += h.vein * h.light * 0.06 + h.rim * 0.034 + h.shine * 0.5
+    Wall { part: h.part, r, g, b, grain: h.grain, lit: 0.5 + 0.7 * least(1.0, h.light + 0.3), solid: 1.0, calm: if h.part == 0 { 0 } else { pixel(r, g, b, 1.0) } }
+}
+
+/// Thins the outline by how much of each edge pixel is air, and fades the cut vessels out.
+fn soften(mut s: Pace) {
+    for col in 0..PW { s.walls[col].part = 0; s.walls[col].calm = 0 }
+    for row in 1..PH - 1 {
+        for col in 1..PW - 1 {
+            let i = row * PW + col
+            if s.walls[i].part == 0 { continue }
+            let full: f32 = 0.0
+            for j in [i - 1, i + 1, i - PW, i + PW, i - PW - 1, i - PW + 1, i + PW - 1, i + PW + 1] { if s.walls[j].part > 0 { full += 1.0 } }
+            let w = s.walls[i]
+            w.solid = least(1.0, full / 7.0) * least(1.0, row.to_f32() / 46.0)
+            w.calm = pixel(w.r, w.g, w.b, w.solid)
+            s.walls[i] = w
+        }
+    }
+}
+
+/// Light spilling out of the spark, blurred.
+fn spill(mut s: Pace) {
+    for i in 0..s.glow.len() { s.glow[i] = s.u[i] }
+    for _ in 0..3u32 {
+        blur(s.glow, mut s.haze, 1)
+        blur(s.haze, mut s.glow, GW)
+    }
+}
+
+fn blur(from: Vec<f32>, mut to: Vec<f32>, by: u64) {
+    let reach = by * 3
+    for i in reach..from.len() - reach { to[i] = (from[i - reach] + from[i - by] + from[i] + from[i + by] + from[i + reach]) * 0.2 }
+}
+
+fn paint(mut s: Pace) {
+    let flash = s.flash * s.flash
+    for i in 0..s.stir.len() { s.stir[i] = s.glow[i] + s.v[i] + s.u[i] }
+    for row in 0..s.rows {
+        let gy = least(146.0, most(0.0, (row.to_f32() + 0.5) / 3.0 - 0.5))
+        let y0 = gy.to_u64()
+        let fy = gy - y0.to_f32()
+        for col in 0..PW {
+            let gx = least(130.0, most(0.0, (col.to_f32() + 0.5) / 3.0 - 0.5))
+            let x0 = gx.to_u64()
+            let i = y0 * GW + x0
+            let at = row * PW + col
+            let w = s.walls[at]
+            if flash < 0.01 && s.stir[i] + s.stir[i + 1] + s.stir[i + GW] + s.stir[i + GW + 1] < 0.02 { s.pixels[at] = w.calm; continue }
+            let fx = gx - x0.to_f32()
+            let (a, b, c, d) = ((1.0 - fx) * (1.0 - fy), fx * (1.0 - fy), (1.0 - fx) * fy, fx * fy)
+            let glow = s.glow[i] * a + s.glow[i + 1] * b + s.glow[i + GW] * c + s.glow[i + GW + 1] * d
+            if w.part == 0 { s.pixels[at] = pixel(1.0, 0.16, 0.2, glow * 0.55 + flash * 0.1); continue }
+            let u = s.u[i] * a + s.u[i + 1] * b + s.u[i + GW] * c + s.u[i + GW + 1] * d
+            let v = s.v[i] * a + s.v[i + 1] * b + s.v[i + GW] * c + s.v[i + GW + 1] * d
+            // The spark burns along the grain and leaves embers behind it.
+            let hot = u * (0.42 + 0.75 * w.grain) * w.lit
+            let ember = v * (0.25 + 0.6 * w.grain)
+            s.pixels[at] = pixel(w.r + hot * 1.35 + ember * 0.5 + glow * 0.3 + flash * 0.9, w.g + hot * hot * 0.95 + ember * 0.03 + glow * 0.03 + flash * 0.8, w.b + hot * hot * hot * 0.75 + ember * 0.05 + glow * 0.04 + flash * 0.8, w.solid)
+        }
+    }
+}
+
+fn pixel(r: f32, g: f32, b: f32, a: f32) -> u32 { byte(r) | (byte(g) << 8) | (byte(b) << 16) | (byte(a) << 24) }
+fn byte(v: f32) -> u32 { if v <= 0.0 { 0 } else if v >= 1.0 { 255 } else { (v * 255.0).to_u32() } }
+
+pub fn frame(mut s: Pace, view: stage.View) needs { stage.Page } {
+    let dt = most(0.0, least(0.034, view.now - s.now))
+    // A hidden tab stops the clock, so nobody comes back to a missed beat.
+    if view.now - s.now > 0.25 { s.began += view.now - s.now }
+    s.now = view.now
+    s.still = view.still
+    if s.rows < PH { carve(mut s, 14); if s.rows == PH { soften(mut s) } }
+    if s.said.is_empty() { s.began = s.now - 0.5; tell(mut s) }
+    round(mut s)
+    let began = stage.Page.clock()
+    let steps = (dt * 1500.0 + 0.5).to_u64()
+    for _ in 0..steps { step(mut s) }
+    cross(mut s)
+    feel(mut s, dt)
+    s.flash *= 1.0 - least(1.0, dt * 5.0)
+    spill(mut s)
+    // A slow machine paints every other frame, and the spark still moves on every one.
+    s.odd = !s.odd
+    let heavy = s.cost > 9.0
+    if !heavy || s.odd {
+        paint(mut s)
+        s.cost += (stage.Page.clock() - began - s.cost) * 0.1
+    }
+    let b = stage.where_is("muscle")
+    s.box = b
+    let k = if s.still { 0.0 } else { s.squeeze * 0.075 }
+    stage.Page.picture(b.x + b.w * k * 0.5, b.y + b.h * k * 0.32, b.w * (1.0 - k), b.h * (1.0 - k), PW.to_u32(), s.pixels)
+    draw_nodes(s)
+    draw_trace(s)
+}
+
+/// Each pacemaker fills as its turn comes near.
+fn draw_nodes(s: Pace) needs { stage.Page } {
+    let (due, _) = settle(s)
+    let since = s.now - s.ends
+    for i in 0..3u64 {
+        let (cx, cy) = cell(SPOTS[i].0, SPOTS[i].1)
+        let (x, y) = (s.box.x + cx / 132.0 * s.box.w, s.box.y + cy / 148.0 * s.box.h)
+        let r = s.box.w * 0.021
+        let full = least(1.0, (s.now - s.began) / DUE[i])
+        let won = (s.winner == i || s.winner == 3) && s.ends > 0.0
+        if won && since < 0.45 { stage.Page.ink(0xffffff, 1.0 - since / 0.45, 2.0); stage.Page.ring(x, y, r * (1.0 + since * 9.0), 0.0) }
+        stage.Page.ink(0x0a0506, 0.72, 1.0)
+        stage.Page.disc(x, y, r * 1.5)
+        if s.dead[i] {
+            stage.Page.ink(0xff6674, 1.0, 2.0)
+            let d = r * 0.62
+            stage.Page.line([x - d, y - d, x + d, y + d])
+            stage.Page.line([x - d, y + d, x + d, y - d])
+            stage.Page.ink(0xff6674, 0.5, 1.0)
+            stage.Page.ring(x, y, r * 1.5, 3.0)
+            continue
+        }
+        stage.Page.ink(0xf6eeeb, 0.35, 1.0)
+        stage.Page.ring(x, y, r * 1.5, 0.0)
+        stage.Page.ink(0xffffff, 1.0, 1.0)
+        stage.Page.disc(x, y, r * 1.2 * full)
+    }
+    for i in 0..3u64 {
+        let b = stage.where_is("bar-$i")
+        if b.w < 1.0 { continue }
+        let full = least(1.0, (s.now - s.began) / DUE[i])
+        stage.Page.ink(0x38262a, 1.0, 2.0)
+        stage.Page.line([b.x, b.y, b.x + b.w * DUE[i] / DUE[2], b.y])
+        stage.Page.ink(if s.dead[i] { 0x7c3b45 } else { 0xe0213c }, 1.0, 2.0)
+        let end = b.x + b.w * least(s.now - s.began, DUE[i]) / DUE[2]
+        stage.Page.line([b.x, b.y, end, b.y])
+        if !s.dead[i] { stage.Page.ink(0xffffff, 1.0, 1.0); stage.Page.disc(end, b.y, 3.0) }
+    }
+}
+
+fn draw_trace(s: Pace) needs { stage.Page } {
+    let b = stage.where_is("trace")
+    if b.w < 1.0 { return }
+    let line: Vec<f32> = []
+    let n = s.trace.len()
+    for i in 0..n { line.push(b.x + b.w * i.to_f32() / (n - 1).to_f32()); line.push(b.y + b.h * 0.6 - s.trace[i] * b.h * 0.5) }
+    stage.Page.ink(if s.wild { 0xff6674 } else { 0xe0213c }, 1.0, 2.0)
+    stage.Page.line(line)
+    stage.Page.ink(0xffffff, 1.0, 1.0)
+    stage.Page.disc(line[line.len() - 2], line[line.len() - 1], 3.5)
+}

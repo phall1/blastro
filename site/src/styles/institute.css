@@ -162,11 +162,6 @@ body:is([data-scene=solo], [data-scene=speed], [data-scene=edges]) { --heart: mi
 .pipe li::before { content: ""; position: absolute; top: .3rem; left: 0; width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 1px solid #5a343b } .pipe li + li::after { content: ""; position: absolute; top: .85rem; right: 100%; width: calc(100% - 1.7rem); translate: -.3rem 0; border-top: 1px solid #5a343b }
 .pipe [data-past] { color: var(--white) } .pipe [data-past]::before { background: var(--red); border-color: var(--red) } .pipe li + [data-past]::after { border-color: var(--red) }
 .pipe [data-stop]::before { background: var(--ground); border: 2px solid var(--rose); box-shadow: 0 0 0 5px #3a0d16 } .pipe [data-stop] { color: var(--rose) }
-.lanes { display: grid; gap: .9rem; margin: 0; padding: 0; list-style: none; width: 100% } .lanes li { position: relative; display: grid; grid-template-columns: 1.5rem 1fr 9.5rem; gap: 1rem; align-items: center }
-.lanes span { color: var(--dim) } .lanes em { font-style: normal; color: var(--text); animation: show 0s var(--t) both }
-.lanes i { height: 1.1rem; width: var(--w); border-radius: 99px; background: var(--red); transform-origin: left; animation: grow var(--t) linear both } .lanes [data-how=stopped] { background: repeating-linear-gradient(90deg, #7c3b45 0 5px, transparent 5px 10px) } .lanes [data-how=failed] { background: var(--ground); border: 2px solid var(--rose) }
-.late { animation: show 0s var(--t) both }
-@keyframes grow { from { transform: scaleX(0) } } @keyframes show { from { visibility: hidden } to { visibility: visible } }
 .graph { position: relative; width: min(100%, 44rem); height: 17rem } .graph svg { position: absolute; inset: 0; width: 100%; height: 100% } .graph line { stroke: #4a1a22; stroke-width: 1.5; vector-effect: non-scaling-stroke } .graph line[data-on] { stroke: var(--red); stroke-width: 2.5 }
 .graph .part { --x: 0; pointer-events: auto } .graph > i { position: absolute; translate: -50% -50%; width: 1.7rem; height: 1.7rem; border-radius: 50%; border: 1px solid #5a343b; background: #140a0c } .graph > [data-seen] { background: var(--red); border-color: var(--red) }
 .graph > [data-bad] { border: 2px dashed #e2a14a } .graph > [data-bad][data-seen] { background: #e2a14a } .graph > [data-here] { outline: 2px solid var(--white); outline-offset: 5px }
@@ -178,6 +173,30 @@ body:is([data-scene=solo], [data-scene=speed], [data-scene=edges]) { --heart: mi
   body:is([data-scene=solo], [data-scene=speed], [data-scene=edges]) { --heart: 20vw; --hx: 84%; --hy: 8svh }
   .part-page { align-content: start; padding-top: 6svh; gap: 1.2rem } .part-page h1 { font-size: 1.75rem; max-width: 12ch; min-height: 5.6rem; text-wrap: wrap }
   .toy.two { grid-template-columns: 1fr; gap: 2rem } .bits { grid-template-columns: repeat(8, 1fr) } .graph { height: 15rem }
-  .lanes li { grid-template-columns: 1rem 1fr 7.8rem; gap: .6rem } .reads > div { grid-template-columns: 6rem 1fr } .reads dd { font-size: 1.05rem } .huge button { font-size: 1.05rem; min-height: 3.5rem; padding: 0 1.2rem }
+  .reads > div { grid-template-columns: 6rem 1fr } .reads dd { font-size: 1.05rem } .huge button { font-size: 1.05rem; min-height: 3.5rem; padding: 0 1.2rem }
   .graph .part { padding: 0 .7rem }
+}
+
+/* Tasks: the heart is the picture, the code and the controls. */
+#tasks { position: relative; padding-block: 6svh 2svh; grid-template-rows: 1fr auto auto; gap: 1svh }
+#muscle { position: absolute; z-index: 0; top: 3svh; right: 5vw; height: min(82svh, 58vw); aspect-ratio: 132 / 148; pointer-events: auto; cursor: crosshair; touch-action: none; -webkit-user-select: none; user-select: none }
+.node { --w: calc(min(82svh, 58vw) * 132 / 148); position: absolute; z-index: 3; top: calc(3svh + min(82svh, 58vw) * var(--y) / 100); right: calc(5vw + var(--w) * (100 - var(--x)) / 100); translate: 50% -50%; width: 2.75rem; height: 2.75rem; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--white); font-size: .875rem; line-height: 1; text-shadow: 0 0 6px #000, 0 0 2px #000; cursor: pointer; }
+.node span { position: absolute; left: 50%; top: 100%; translate: -50% .15rem; pointer-events: none }
+.node[data-dead=yes] { color: var(--rose); text-decoration: line-through }
+.pace { display: grid; gap: 1.3rem; width: min(36vw, 30rem); justify-items: start; align-self: center }
+#tasks #say { font-size: clamp(1.7rem, 3vw, 2.9rem); min-height: 2.2em; max-width: none; }
+.rate { color: var(--dim) } .rate b { font-weight: 400; font-size: clamp(3.4rem, 7vw, 6.5rem); line-height: 1; letter-spacing: -.05em; color: var(--white) } .rate [data-bad=yes] { color: var(--rose) }
+.race { width: 100%; font-size: 1rem; line-height: 1.9; overflow: visible } .race button { font: inherit; background: none; border: 0; padding: 0; cursor: pointer }
+.modes { display: inline-flex; gap: .9rem } .modes button { color: var(--dim); border-bottom: 1px dashed #5a343b } .modes button:hover { color: var(--white) } .modes [data-on=on] { color: #fff; background: #a5142b; border-color: transparent; padding: 0 .45rem; border-radius: 4px }
+.runner { display: grid; grid-template-columns: 16ch 1fr 9ch; gap: 1rem; width: 100%; padding-left: 8ch !important; align-items: center; text-align: left; color: var(--white) } .runner i { height: 0 } .runner em { font-style: normal; font-size: .8125rem; color: var(--dim) } .runner[data-won=yes] em { color: var(--white) }
+.runner:hover span { color: var(--rose) } .runner[data-dead=yes] span { color: var(--rose); text-decoration: line-through } .runner[data-dead=yes] em { color: var(--rose) }
+.dare { color: var(--dim); font-size: .9375rem } #shock:not([hidden]) + .dare { display: none } #shock { font-size: 1.25rem; min-height: 3.4rem; background: #a5142b; cursor: pointer }
+#trace { width: 100%; height: 11svh } #tasks .on { padding-top: 0 }
+@media (max-width: 900px) {
+  #tasks { grid-template-rows: auto auto auto; padding-block: 47svh 0; gap: .8svh }
+  #muscle { top: 1svh; right: calc(50% - 20.5svh); height: 46svh }
+  .node { --w: 41.03svh; top: calc(1svh + 46svh * var(--y) / 100); right: calc(50% - 20.5svh + var(--w) * (100 - var(--x)) / 100) }
+  .pace { width: 100%; gap: .8rem } #tasks #say { font-size: 1.4rem; min-height: 2.2em }
+  .rate { position: absolute; left: 1.25rem; top: 2svh; display: grid } .rate b { font-size: 2.6rem }
+  .race { font-size: .875rem; line-height: 1.8 } .runner { grid-template-columns: 14ch 1fr 9ch; padding-left: 4ch !important; min-height: 2.2rem } #trace { height: 7svh }
 }

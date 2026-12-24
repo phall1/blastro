@@ -1,0 +1,15 @@
+<div id="muscle" data-hold></div>
+<button class="node" id="kill-0" style="--x:20;--y:21.8"><span>sinus</span></button>
+<button class="node" id="kill-1" style="--x:38;--y:41"><span>junction</span></button>
+<button class="node" id="kill-2" style="--x:58;--y:67"><span>ventricle</span></button>
+<div class="pace">
+  <p class="rate"><b id="bpm">70</b> a minute</p>
+  <h1 id="say" role="status">Kill the fastest.</h1>
+  <pre class="race"><code><i class="t-key">fn</i> <i class="t-fn">beat</i>() {"->"} Spark {"{"}
+    <span class="modes"><button id="mode-0" data-on="on">race_ok</button><button id="mode-1">race</button><button id="mode-2">all</button></span> {"{"}
+<button class="runner" id="line-0"><span>sinus()?,</span><i id="bar-0"></i><em id="fate-0"></em></button><button class="runner" id="line-1"><span>junction()?,</span><i id="bar-1"></i><em id="fate-1"></em></button><button class="runner" id="line-2"><span>ventricle()?,</span><i id="bar-2"></i><em id="fate-2"></em></button>    {"}"}
+{"}"}</code></pre>
+  <button class="act" id="shock" hidden>Shock it</button>
+  <p class="dare">Or run a finger across the muscle.</p>
+</div>
+<div id="trace" aria-hidden="true"></div>

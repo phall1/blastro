@@ -29,6 +29,9 @@ pub extern service Page {
     /// `lean` is 0 to start at `x`, 1 to centre on it and 2 to end there.
     fn label(x: f32, y: f32, size: f32, lean: u32, text: [u8]) -> () = "page_label"
 
+    /// Stretches an image over a box, `across` pixels to a row. A pixel is 0xAABBGGRR.
+    fn picture(x: f32, y: f32, w: f32, h: f32, across: u32, pixels: [u32]) -> () = "page_picture"
+
     // The graphics card. `shader` answers 0 for none, 1 for a slow one and 2 for a fast one.
     fn shader(glsl: [u8]) -> u32 = "page_shader"
     fn uniform(name: [u8], values: [f32], lanes: u32) -> () = "page_uniform"

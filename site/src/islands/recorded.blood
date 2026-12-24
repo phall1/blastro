@@ -1,13 +1,31 @@
 /// Written by `blood run evidence.main`. Every line here is something a real run said.
 namespace islands
 
-/// How four real threads ended: join, whether one fails, answer, then tenths of a millisecond and ending for each.
-pub const FLOW: str = r#"0 0 16 420:1 129:1 279:1 621:1
-0 1 21 102:3 102:2 103:3 102:3
-1 0 1 102:3 102:1 102:3 102:3
-1 1 21 102:3 101:2 102:3 102:3
-2 0 1 127:3 125:1 126:3 126:3
-2 1 2 278:3 106:2 278:1 278:3"#
+/// Who won each race on real threads: join, which were dead as bits, winner. 3 is all of them and 4 is nobody.
+pub const PACE: str = r#"0 0 0
+0 1 1
+0 2 0
+0 3 2
+0 4 0
+0 5 1
+0 6 0
+0 7 4
+1 0 0
+1 1 4
+1 2 0
+1 3 4
+1 4 0
+1 5 4
+1 6 0
+1 7 4
+2 0 3
+2 1 4
+2 2 4
+2 3 4
+2 4 4
+2 5 4
+2 6 4
+2 7 4"#
 
 /// What broke `weaker`: the number of tries, then the two inputs.
 pub const EQUAL: str = r#"338 127 127"#
@@ -16,11 +34,11 @@ pub const EQUAL: str = r#"338 127 127"#
 pub const VALVES: str = r#"6 states, 10 steps"#
 
 /// For each edited function, the tests Blood ran again.
-pub const EDITS: str = r#"beat beat zone strain
-effort effort zone strain
-zone zone strain
-oxygen oxygen strain
-strain strain"#
+pub const EDITS: str = r#"beat
+effort
+zone
+oxygen
+strain"#
 
 /// What Blood said for each grant: none, files, network, both.
 pub const GRANTS: str = r#"error: blood/visitor/package.blood: dependency 'stranger' requires capabilities .Fs, .Net, not granted in Dep { name: "stranger", caps: [...] }

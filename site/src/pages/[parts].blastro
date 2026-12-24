@@ -5,19 +5,20 @@ let me = all[all.find_index { (p: islands.Part) -> bool => p.id == entry.slug } 
 let near: Vec<islands.Part> = []
 for l in islands.links() { for p in all { if (l.a == me.id && l.b == p.id) || (l.b == me.id && l.a == p.id) { near.push(p.clone()) } } }
 let live = me.id == "speed" || me.id == "edges"
+let scene: str = if live || me.id == "tasks" { me.id.clone() } else { "solo" }
 ---
-<Layout title={"${me.name} | Blood Institute"} about={me.ask} scene={if live { me.id.clone() } else { "solo" }}>
-  <b-stage program="show" with="heart sprint"></b-stage>
-  <button id="press" data-hold aria-label="Press the heart"></button>
+<Layout title={"${me.name} | Blood Institute"} about={me.ask} scene={scene.clone()}>
+  {#if me.id == "tasks"}<b-stage program="pace"></b-stage>{:else}<b-stage program="show" with="heart sprint"></b-stage>
+  <button id="press" data-hold aria-label="Press the heart"></button>{/if}
   <main>
-    <section class="part-page" id={if live { me.id.clone() } else { "solo" }} data-scene={if live { me.id.clone() } else { "solo" }}>
-      <h1>{me.ask}</h1>
+    <section class="part-page" id={scene.clone()} data-scene={scene}>
+      {#if me.id != "tasks"}<h1>{me.ask}</h1>{/if}
       {#if me.id == "values"}<Values client:load/>{/if}
       {#if me.id == "shapes"}<Shapes client:load/>{/if}
       {#if me.id == "traits"}<Traits client:load/>{/if}
       {#if me.id == "failure"}<pre><code>{@html blastro.Site.source("logic", "chart")}{@html blastro.Site.source("logic", "safe")}</code></pre><Failure client:load/>{/if}
       {#if me.id == "effects"}<pre><code>{@html blastro.Site.source("logic", "rate")}</code></pre><Effects client:load/>{/if}
-      {#if me.id == "tasks"}<Tasks client:load/>{/if}
+      {#if me.id == "tasks"}<Pace/>{/if}
       {#if me.id == "tests"}<pre><code>{@html blastro.Site.source("logic", "weaker")}</code></pre><Tests client:load/>{/if}
       {#if me.id == "proof"}<Proof client:load/>{/if}
       {#if me.id == "changes"}<Changes client:load/>{/if}

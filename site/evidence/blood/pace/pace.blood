@@ -1,0 +1,29 @@
+/// The race on the Tasks page, on real threads and twenty times faster than a heart.
+/// Prints the join, which pacemakers were dead, and who won: 3 is all of them and 4 is nobody.
+namespace pace
+
+@derive(Copy, Show) struct Dead { who: u64 }
+
+fn wait(who: u64, ms: i64, dead: u64) -> u64 needs { std.tasks.Tasks } fails { Dead } {
+    try { std.tasks.sleep(std.time.millis(ms))? } catch { _ => fail Dead { who } }
+    if dead & (1u64 << who) != 0 { fail Dead { who } }
+    who
+}
+
+fn sinus(dead: u64) -> u64 needs { std.tasks.Tasks } fails { Dead } { wait(0, 43, dead)? }
+fn junction(dead: u64) -> u64 needs { std.tasks.Tasks } fails { Dead } { wait(1, 67, dead)? }
+fn ventricle(dead: u64) -> u64 needs { std.tasks.Tasks } fails { Dead } { wait(2, 100, dead)? }
+
+fn beat(join: u64, dead: u64) -> u64 needs { std.tasks.Tasks } {
+    try {
+        if join == 0 { race_ok { sinus(dead)?, junction(dead)?, ventricle(dead)? } }
+        else if join == 1 { race { sinus(dead)?, junction(dead)?, ventricle(dead)? } }
+        else { let (a, b, c) = all { sinus(dead)?, junction(dead)?, ventricle(dead)? }; a + b + c }
+    } catch { Dead { .. } => 4 }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    provide { std.tasks.PoolTasks } {
+        for join in 0..3u64 { for dead in 0..8u64 { std.sys.Stdio.write_out("$join $dead ${beat(join, dead)}\n")? } }
+    }
+}

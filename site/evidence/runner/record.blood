@@ -5,7 +5,7 @@ const RECORDED: str = "../src/islands/recorded.blood"
 
 fn record() needs { std.sys.Host } fails { std.sys.IoError, std.Malformed } {
     let out: str = "/// Written by `blood run evidence.main`. Every line here is something a real run said.\nnamespace islands\n"
-    keep(mut out, "FLOW", "How four real threads ended: join, whether one fails, answer, then tenths of a millisecond and ending for each.", said(["blood", "run", "flow.main"])?)
+    keep(mut out, "PACE", "Who won each race on real threads: join, which were dead as bits, winner. 3 is all of them and 4 is nobody.", said(["blood", "run", "pace.main"])?)
     keep(mut out, "EQUAL", "What broke `weaker`: the number of tries, then the two inputs.", equal()?)
     keep(mut out, "VALVES", "The model checker's count for the guarded valves.", between(said(["blood", "test", "blood/valves", "--show-output"])?, "valves.blood:29: ", "\n"))
     keep(mut out, "EDITS", "For each edited function, the tests Blood ran again.", edits()?)

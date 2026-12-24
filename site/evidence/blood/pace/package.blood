@@ -1,0 +1,1 @@
+Package { name: "pace", entry: "pace.main" }

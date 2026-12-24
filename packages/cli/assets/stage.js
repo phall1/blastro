@@ -31,7 +31,8 @@ class Stage extends HTMLElement {
     const show = new Program(name, modules[name], this), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const id = (e) => e.target.closest?.("[id]")?.id ?? "";
     addEventListener("pointermove", (e) => show.hear("move", "", e.clientX, e.clientY));
-    addEventListener("pointerdown", (e) => show.hear("down", id(e)));
+    addEventListener("pointerdown", (e) => show.hear("down", id(e), e.clientX, e.clientY));
+    for (const kind of ["pointerup", "pointercancel"]) addEventListener(kind, () => show.hear("up"));
     addEventListener("click", (e) => show.hear("press", id(e), e.detail));
     addEventListener("input", (e) => show.hear("input", id(e), Number(e.target.value)));
     addEventListener("keydown", (e) => show.hear("key", e.key));
@@ -65,6 +66,11 @@ class Stage extends HTMLElement {
       page_curve: (at, n) => shape(() => { const [a, b, ...rest] = me.floats(at, n); pen.moveTo(a, b); pen.bezierCurveTo(...rest); pen.stroke(); }),
       page_frame: (x, y, w, h, round) => shape(() => { pen.roundRect(x, y, w, h, round); pen.stroke(); }),
       page_label: (x, y, size, lean, t, n) => { pen.font = `${size}px ${getComputedStyle(document.body).fontFamily}`; pen.textAlign = ["left", "center", "right"][lean]; pen.textBaseline = "middle"; pen.fillText(me.text(t, n), x, y); },
+      page_picture: (x, y, w, h, across, at, n) => {
+        const tall = Number(n) / across, c = this.easel ??= document.createElement("canvas"); if (c.width !== across || c.height !== tall) { c.width = across; c.height = tall; }
+        c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(me.x.memory.buffer, at >>> 0, Number(n) * 4), across, tall), 0, 0);
+        pen.globalAlpha = 1; pen.imageSmoothingQuality = "high"; pen.drawImage(c, x, y, w, h);
+      },
       page_shader: (at, n) => this.shader(me.text(at, n)),
       page_uniform: (i, n, at, m, lanes) => { const { gl, program } = this, name = me.text(i, n); gl?.[`uniform${lanes}fv`](this.places[name] ??= gl.getUniformLocation(program, name), me.floats(at, m)); },
       page_fill: (scale) => {

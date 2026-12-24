@@ -2,7 +2,7 @@
 
 A web framework written in [Blood](https://github.com/anomalyco/blood). Pages are typed functions. Interactive parts are WebAssembly. There is no Node, no `node_modules` and no JavaScript framework.
 
-**See it: [blood.institute](https://blood.institute)**, five hands-on lessons built with it. The source is in [`site/`](site).
+The Blood Institute, a set of interactive lessons built with Blastro, is in [`site/`](site). We are redesigning it, so [blood.institute](https://blood.institute) shows only a heart for now.
 
 > Early and experimental. Blood is pre-alpha, and so is this. Static sites only, for now.
 

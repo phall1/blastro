@@ -25,5 +25,4 @@ error[E0502]: cannot borrow `*heart` as mutable because it is also borrowed as i
    |     ^^^^^^^^^^^^^^ mutable borrow occurs here
 12 |     first.force
    |     ----------- immutable borrow later used here
-
 ```

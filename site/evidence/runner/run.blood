@@ -1,0 +1,107 @@
+/// Runs every program beside this folder and writes what happened to `content/evidence/`. Start it from
+/// `site/evidence` with `blood run evidence.main`. It needs clang, rustc, node, and go or mise.
+namespace evidence
+
+const OUT: str = "../content/evidence"
+
+pub fn main() -> u8 needs { std.sys.Host } {
+    try { all()?; 0 } catch {
+        std.sys.IoError { path, kind } => { std.sys.Stdio.eprintln("$kind: $path"); 1 }
+        std.Malformed { .. } => { std.sys.Stdio.eprintln("a file isn't UTF-8"); 1 }
+    }
+}
+
+fn all() needs { std.sys.Host } fails { std.sys.IoError, std.Malformed } {
+    if std.sys.Fs.exists(OUT)? { std.sys.Fs.remove_tree(OUT)? }
+    std.sys.Fs.make_dir_all(OUT)?
+    std.sys.Fs.make_dir_all("bin")?
+    c()?
+    let go = if said(["go", "version"])?.starts_with("go version") { "go" } else { "mise x go@1.27.5 -- go" }
+    let go_words: Vec<str> = [w.clone() for w in go.split(" ")]
+    page("go", "go", "Go ${word(said(with(go_words, ["version"]))?, 2).replace("go", "")}", "go.go", "\t", said(with(go_words, ["run", "go.go"]))?)?
+    page("javascript", "javascript", "Node ${said(["node", "--version"])?.trim()}", "javascript.mjs", "", said(["node", "javascript.mjs"])?)?
+    let rust = "Rust ${word(said(["rustc", "--version"])?, 1)}"
+    page("rust", "rust", rust, "rust.rs", "    ", first_error(said(["rustc", "rust.rs", "-o", "bin/r"])?))?
+    page("during-rust", "rust", rust, "during.rs", "", first_error(said(["rustc", "during.rs", "-o", "bin/r"])?))?
+    let blood = "Blood ${word(said(["blood", "-V"])?, 1)}"
+    page("blood", "blood", blood, "blood/push/push.blood", "    ", first_error(tidy(said(["blood", "run", "push.main"])?)))?
+    page("during-blood", "blood", blood, "blood/during/during.blood", "", said(["blood", "run", "during.main"])?)?
+    page("edited-blood", "blood", blood, "blood/edited/edited.blood", "", first_error(tidy(said(["blood", "run", "edited.main"])?)))?
+    std.sys.Fs.remove_tree("bin")?
+}
+
+/// C answers differently from one run to the next, and differently again when optimized.
+fn c() needs { std.sys.Host } fails { std.sys.IoError, std.Malformed } {
+    let _ = said(["clang", "-w", "-O0", "c.c", "-o", "bin/c0"])?
+    let _ = said(["clang", "-w", "-O2", "c.c", "-o", "bin/c2"])?
+    let out: str = ""
+    for _ in 0..3u64 { out.push(said(["bin/c0"])?) }
+    out.push("with -O2:\n")
+    out.push(said(["bin/c2"])?)
+    let version = said(["clang", "--version"])?
+    let at = (version.find("version ") ?? 0) + 8
+    page("c", "c", "Clang ${word(version[at..version.len()].clone(), 0)}", "c.c", "    ", out)?
+}
+
+fn with(a: Vec<str>, b: [str]) -> Vec<str> {
+    let all = a.clone()
+    for w in b { all.push(w.clone()) }
+    all
+}
+
+/// Everything a command prints, whether or not it succeeds.
+fn said(words: [str]) -> str needs { std.sys.Host } fails { std.sys.IoError } {
+    let cmd = std.sys.command(words[0])
+    for i in 1..words.len() { std.sys.arg(mut cmd, words[i]) }
+    let done = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { kind, path } => if words[0] == "go" { return "" } else { fail std.sys.IoError { kind, path } } }
+    "${done.stdout}${done.stderr}"
+}
+
+fn word(text: str, n: u64) -> str {
+    let line = text.lines()[0].clone()
+    let words = line.split(" ")
+    if n < words.len() { words[n].trim().clone() } else { "" }
+}
+
+/// The lines after `// show`, up to `// end` or, in an indented part, the closing brace.
+fn shown(text: str, indent: str) -> str {
+    let out: str = ""
+    let on = false
+    for line in text.lines() {
+        if line.contains("// end") || (on && !indent.is_empty() && line.starts_with("}")) { break }
+        if on { out.push(if line.starts_with(indent) { line[indent.len()..line.len()].clone() } else { line.clone() }); out.push("\n") }
+        if line.contains("// show") { on = true }
+    }
+    out
+}
+
+/// Blood's report without its advice or its expression numbers.
+fn tidy(text: str) -> str {
+    let out: str = ""
+    for line in text.lines() {
+        let end = line.find(" — ") ?? line.len()
+        let from = line.find(" (borrowed at expr") ?? end
+        out.push(line[0..std.num.min<u64>(from, end)])
+        out.push("\n")
+    }
+    out
+}
+
+/// The first error in a compiler's report, up to the next one.
+fn first_error(text: str) -> str {
+    let out: str = ""
+    let seen = false
+    let blank = false
+    for line in text.lines() {
+        if line.starts_with("error") || line.contains("rejected") { if seen { break }; seen = true }
+        let empty = line.trim().is_empty()
+        if seen && !(empty && blank) { out.push(line.trim_end()); out.push("\n") }
+        blank = empty
+    }
+    "${out.trim_end()}\n"
+}
+
+fn page(name: str, language: str, version: str, file: str, indent: str, output: str) needs { std.sys.Host } fails { std.sys.IoError, std.Malformed } {
+    let code = shown(std.sys.Fs.read_text(file)?, indent)
+    std.sys.write_text("$OUT/$name.md", "---\nversion: $version\n---\n```$language\n$code```\n\n---\n\n```text\n$output```\n")?
+}

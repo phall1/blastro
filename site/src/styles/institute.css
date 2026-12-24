@@ -15,10 +15,9 @@ button, input { font: inherit; color: inherit }
 ul { list-style: none }
 [hidden] { display: none !important }
 
-#heart, #memory { position: fixed; inset: 0; width: 100%; height: 100% }
-#memory { z-index: 1; pointer-events: none }
 #field { position: fixed; pointer-events: none; visibility: hidden }
-#press { position: fixed; z-index: 3; width: var(--heart); aspect-ratio: 1; left: var(--hx); top: var(--hy); translate: -50% -50%; border: 0; border-radius: 50%; background: none; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none }
+#press[data-flat=yes] { background: url(/favicon.svg) center / 60% no-repeat }
+#press { position: fixed; z-index: 3; width: var(--heart); aspect-ratio: 1; left: var(--hx); top: var(--hy); translate: -50% -50%; border: 0; border-radius: 50%; background-color: transparent; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none }
 
 /* Where the heart and the memory sit in each scene. The drawing code reads these boxes. */
 body { --heart: min(66vw, 66svh); --hx: 50%; --hy: 47svh }
@@ -58,12 +57,12 @@ input[type=range]::-moz-range-thumb { width: 1.25rem; height: 1.25rem; border: 0
 #told { min-height: 6.6em }
 .read { display: flex; flex-wrap: wrap; gap: .4rem 1rem; align-items: baseline; padding: .5rem .9rem; border: 1px solid var(--line); border-radius: 8px; color: var(--dim) }
 .read b { font-weight: 400; color: var(--bone) } .read strong { font-weight: 400; color: var(--white); font-size: 1.25rem }
-.read[data-wrong] { border-color: var(--red) } .read[data-wrong] strong { color: var(--rose) }
+.read[data-wrong=yes] { border-color: var(--red) } .read[data-wrong=yes] strong { color: var(--rose) }
 .refused { display: grid; gap: .8rem; width: 100% }
 .refused > p { color: var(--white) }
 
-.line { display: block; margin: 0 -.6rem; padding: 0 .6rem; border-left: 2px solid transparent; transition: background .2s }
-.line[data-on] { background: #2c0d14; border-color: var(--red) }
+.line { display: block; min-height: 1lh; margin: 0 -.6rem; padding: 0 .6rem; border-left: 2px solid transparent; transition: background .2s }
+.line[data-on=on] { background: #2c0d14; border-color: var(--red) }
 .step { display: flex; gap: .6rem }
 .step button { min-height: 2.75rem; padding: 0 1.2rem; border: 1px solid var(--red); border-radius: 99px; background: #0a0506; color: var(--white); cursor: pointer }
 .step button:hover:not(:disabled) { background: var(--red) }

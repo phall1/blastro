@@ -64,7 +64,7 @@ priv fn generate(site: str, plan: Plan) needs { std.sys.Fs, std.sys.Env, std.sys
     put("$work/app/package.blood", "Package { name: \"site\", entry: \"site.main\", deps: [Dep { name: \"blastro\" }, Dep { name: \"blastro.site\", caps: [.Fs] }, Dep { name: \"islands\" }] }\n")?
     put("$work/islands/package.blood", "Package { name: \"islands\", caps: [], deps: [Dep { name: \"blastro\" }] }\n")?
     put("$work/browser/package.blood", "Package { name: \"browser\", caps: [], deps: [Dep { name: \"blastro\" }, Dep { name: \"islands\" }], ffi: Ffi { symbols: [\"blastro_step\"] } }\n")?
-    for lib in ["runtime", "site"] {
+    for lib in ["runtime", "site", "stage"] {
         for f in files("$root/packages/$lib", ".blood")? {
             if !f.ends_with("_tests.blood") { put("$work/lib/$lib/$f", std.sys.Fs.read_text("$root/packages/$lib/$f")?)? }
         }
@@ -77,9 +77,12 @@ priv fn generate(site: str, plan: Plan) needs { std.sys.Fs, std.sys.Env, std.sys
     }
     let kept: Vec<str> = []
     for p in plan.programs {
+        let deps: str = ""
+        for u in p.uses { deps.push("Dep { name: \"$u\", allow_ffi: true }, ") }
         // A program's exports start with its name. What it asks of the page starts with `page_`.
-        put("$work/programs/${p.name}/package.blood", "Package { name: \"${p.name}\", caps: [], ffi: Ffi { symbols: [\"${p.name}_*\", \"page_*\"], common: Link { ld_flags: [\"--allow-undefined\"] } } }\n")?
+        put("$work/programs/${p.name}/package.blood", "Package { name: \"${p.name}\", caps: [], deps: [$deps], ffi: Ffi { symbols: [\"${p.name}_*\", \"page_*\"], common: Link { ld_flags: [\"--allow-undefined\"] } } }\n")?
         put("$work/programs/${p.name}/${p.name}.blood", p.code)?
+        if p.runs { put("$work/programs/${p.name}/exports.blood", exports_code(p))? } else if std.sys.Fs.exists("$work/programs/${p.name}/exports.blood")? { std.sys.Fs.remove("$work/programs/${p.name}/exports.blood")? }
         kept.push(p.name.clone())
     }
     if std.sys.Fs.exists("$work/programs")? {
@@ -152,11 +155,13 @@ priv fn build(site: str, dist: str, extra: str) needs { std.sys.Fs, std.sys.Env,
         let _ = std.sys.Fs.copy_file_with("$work/islands.wasm", "$next/_b/islands.wasm", std.sys.CopyOptions {})?
     }
     for p in plan.programs {
-        build_wasm(work, p.name, p.name, ["programs/${p.name}"], !extra.is_empty(), plan)?
+        if !p.runs { continue }
+        build_wasm(work, p.name, p.name, ["programs", "islands", "lib/runtime", "lib/stage"], !extra.is_empty(), plan)?
         let _ = std.sys.Fs.copy_file_with("$work/${p.name}.wasm", "$next/_b/${p.name}.wasm", std.sys.CopyOptions {})?
     }
     let assets = "${home()?}/packages/cli/assets"
     let _ = std.sys.Fs.copy_file_with("$assets/blastro.js", "$next/_b/blastro.js", std.sys.CopyOptions {})?
+    let _ = std.sys.Fs.copy_file_with("$assets/stage.js", "$next/_b/stage.js", std.sys.CopyOptions {})?
     if !extra.is_empty() { let _ = std.sys.Fs.copy_file_with("$assets/dev.js", "$next/_b/dev.js", std.sys.CopyOptions {})? }
     copy_tree("$site/public", next, "")?
     let sheet = "/_b/site.${blastro.compiler.scope_of(plan.css)}.css"

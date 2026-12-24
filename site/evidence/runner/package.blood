@@ -1,0 +1,2 @@
+/// Runs every program in this folder and writes what happened. Start it with `blood run evidence.main`.
+Package { name: "evidence", entry: "evidence.main" }

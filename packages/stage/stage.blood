@@ -1,0 +1,54 @@
+/// A live page run by Blood. `src/programs/NAME.blood` starts with `open`, hears what the visitor does
+/// in `hear`, and draws in `frame`. `packages/cli/assets/stage.js` carries these calls to the browser.
+namespace stage
+
+/// The page at the start of a frame. Sizes are in CSS pixels and `now` is in seconds.
+@derive(Copy)
+pub struct View { pub now: f32, pub wide: f32, pub tall: f32, pub dense: f32, pub still: bool }
+
+@derive(Copy)
+pub struct Box { pub x: f32, pub y: f32, pub w: f32, pub h: f32 }
+
+pub fn Box.mid(b: Box) -> (f32, f32) { (b.x + b.w / 2.0, b.y + b.h / 2.0) }
+
+pub extern service Page {
+    // The document. A missing `id` is ignored.
+    fn words(id: [u8], text: [u8]) -> () = "page_words"
+    fn set(id: [u8], name: [u8], value: [u8]) -> () = "page_set"
+    fn hide(id: [u8], hidden: u32) -> () = "page_hide"
+    fn measure(id: [u8], mut into: [f32]) -> () = "page_measure"
+
+    // The pen. Colours are 0xRRGGBB.
+    fn ink(color: u32, alpha: f32, thick: f32) -> () = "page_ink"
+    fn disc(x: f32, y: f32, r: f32) -> () = "page_disc"
+    fn ring(x: f32, y: f32, r: f32, dash: f32) -> () = "page_ring"
+    fn ball(x: f32, y: f32, r: f32, light: u32, dark: u32) -> () = "page_ball"
+    fn line(points: [f32]) -> () = "page_line"
+    fn curve(points: [f32]) -> () = "page_curve"
+    fn frame(x: f32, y: f32, w: f32, h: f32, round: f32) -> () = "page_frame"
+    /// `lean` is 0 to start at `x`, 1 to centre on it and 2 to end there.
+    fn label(x: f32, y: f32, size: f32, lean: u32, text: [u8]) -> () = "page_label"
+
+    // The graphics card. `shader` answers 0 for none, 1 for a slow one and 2 for a fast one.
+    fn shader(glsl: [u8]) -> u32 = "page_shader"
+    fn uniform(name: [u8], values: [f32], lanes: u32) -> () = "page_uniform"
+    fn fill(scale: f32) -> () = "page_fill"
+
+    // Another program, in memory of its own, for this one to study.
+    fn lab(name: [u8]) -> () = "page_lab"
+    /// Runs its `hear` and copies its reports out, `REPORT` numbers each. A `stop` above 0 halts it
+    /// at that report, with its memory as it stands.
+    fn ask(what: [u8], a: f32, b: f32, stop: u32, mut into: [f64]) -> u32 = "page_ask"
+    fn peek(at: u32) -> f32 = "page_peek"
+}
+
+/// A report is a line, an owner, an address, a length and a capacity. A number has owner `NUMBER`
+/// and its value in place of the address.
+pub const REPORT: u64 = 5
+pub const NUMBER: u32 = 99
+
+pub fn where_is(id: str) -> Box needs { Page } {
+    let b: [f32; 4] = [0.0, 0.0, 0.0, 0.0]
+    Page.measure(id, mut b)
+    Box { x: b[0], y: b[1], w: b[2], h: b[3] }
+}

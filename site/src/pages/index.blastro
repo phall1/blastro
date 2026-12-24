@@ -1,8 +1,7 @@
 <Layout title="Blood Institute" about="One small program, opened up. See how the Blood programming language works by looking inside a beating heart.">
-  <canvas id="heart" aria-hidden="true"></canvas>
-  <canvas id="memory" aria-hidden="true"></canvas>
+  <b-stage program="show" with="heart"></b-stage>
   <div id="field" aria-hidden="true"></div>
-  <button id="press" aria-label="Press the heart"></button>
+  <button id="press" data-hold aria-label="Press the heart"></button>
   <main>
     <section id="rise" data-scene="rise">
       <h1>Blood Institute</h1>
@@ -15,9 +14,9 @@
         <p>It is written in Blood, and your browser is running it now. Change a number.</p>
         <pre><code>{@html blastro.Site.source("heart", "squeeze")}</code></pre>
         <div class="dials">
-          <label>lub <input id="lub" type="range" min="0" max="1.6" step="0.01" value="1"><output>1.00</output></label>
-          <label>dub <input id="dub" type="range" min="0" max="1.6" step="0.01" value="0.55"><output>0.55</output></label>
-          <label>beats a minute <input id="rate" type="range" min="20" max="180" step="1" value="58"><output>58</output></label>
+          <label>lub <input id="lub" type="range" min="0" max="1.6" step="0.01" value="1"><output id="lub-is">1.00</output></label>
+          <label>dub <input id="dub" type="range" min="0" max="1.6" step="0.01" value="0.55"><output id="dub-is">0.55</output></label>
+          <label>beats a minute <input id="rate" type="range" min="20" max="180" step="1" value="58"><output id="rate-is">58</output></label>
         </div>
       </div>
     </section>
@@ -47,7 +46,7 @@
       <div class="words">
         <h2>Something has to let go.</h2>
         <p id="told" role="status">Step through the program.</p>
-        <pre id="walk"><code>{@html blastro.Site.source("heart", "visit")}{@html blastro.Site.source("heart", "archive")}</code></pre>
+        <pre><code>{@html blastro.Site.source("heart", "visit")}{@html blastro.Site.source("heart", "archive")}</code></pre>
         <div class="step"><button id="back" aria-label="Previous line">&#8593;</button><button id="next">Next line</button></div>
         <p class="read" id="owner"><span>owner</span> <b id="owner-is"></b></p>
       </div>
@@ -97,5 +96,4 @@
       </footer>
     </section>
   </main>
-  <script type="module" src="/stage.js"></script>
 </Layout>

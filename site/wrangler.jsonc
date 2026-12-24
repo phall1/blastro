@@ -1,8 +1,8 @@
 {
-  "name": "blood-institute",
+  // The draft, until it replaces placeholder/. Then this takes the name and route from there.
+  "name": "blood-institute-draft",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./dist", "not_found_handling": "404-page" },
   "workers_dev": true,
-  "preview_urls": false,
-  "routes": [{ "pattern": "blood.institute", "custom_domain": true }]
+  "preview_urls": false
 }

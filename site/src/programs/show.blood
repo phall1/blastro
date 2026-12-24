@@ -1,0 +1,493 @@
+/// Runs the page: the heart, its scenes, and the drawings of its memory.
+namespace show
+
+const RED: u32 = 0xE0213C
+const BONE: u32 = 0xE9D9D2
+const AMBER: u32 = 0xE2A14A
+const DIM: u32 = 0x8D7B7B
+const ACROSS: u64 = 10
+const TALL: f32 = 1.18
+
+/// A list in the heart's memory, as the heart reported it.
+@derive(Copy) struct List { owner: u32, at: u32, len: u32, room: u32, size: u32 }
+
+@derive(Copy) struct Drop { key: u32, x: f32, y: f32, r: f32, vx: f32, vy: f32, tx: f32, ty: f32, wait: f32, color: u32, wanted: bool }
+
+/// How sharply to draw the heart. It starts coarse and sharpens while frames arrive on time.
+@derive(Copy) struct Pace { scale: f32, top: f32, quick: u32, slow: u32, late: u32, stopped: bool }
+
+/// Where the grid of memory sits on the screen.
+@derive(Copy) struct Grid { unit: f32, rows: f32, left: f32, top: f32 }
+
+pub struct Show {
+    view: stage.View, dt: f32, card: Option<u32>, pace: Pace, drawn: bool
+    scene: str, part: str, typed: str, down: f32
+    phase: f32, bpm: f32, rest: f32, lub: f32, dub: f32, force: f32, twin: bool, time: f32
+    place: Option<(f32, f32, f32)>, hand: (f32, f32), pointer: Option<(f32, f32)>
+    lists: Vec<List>, base: u32, live: bool, began: f32, moved: bool, held: u32, presses: u32
+    step: u32, line: u32, owner: u32, peak: f32, shown: f32, grid: Grid, drops: Vec<Drop>
+}
+
+pub fn open() -> Show {
+    Show {
+        view: stage.View { now: 0.0, wide: 1.0, tall: 1.0, dense: 1.0, still: false }, dt: 0.0, card: .None
+        pace: Pace { scale: 0.25, top: 1.5, quick: 0, slow: 0, late: 0, stopped: false }, drawn: false
+        scene: "rise", part: "memory", typed: "", down: 0.0
+        phase: 0.0, bpm: 58.0, rest: 58.0, lub: 1.0, dub: 0.55, force: 0.0, twin: false, time: 4.0
+        place: .None, hand: (1.6, -0.5), pointer: .None
+        lists: [], base: 0, live: true, began: 0.0, moved: false, held: 0, presses: 0
+        step: 0, line: 0, owner: 0, peak: 0.0, shown: 0.0, grid: Grid { unit: 40.0, rows: 5.0, left: 0.0, top: 0.0 }, drops: []
+    }
+}
+
+fn least(a: f32, b: f32) -> f32 { if a < b { a } else { b } }
+fn most(a: f32, b: f32) -> f32 { if a > b { a } else { b } }
+
+/// Moves `from` toward `to`, `rate` of the way each second.
+fn ease(from: f32, to: f32, rate: f32) -> f32 { from + (to - from) * least(1.0, rate) }
+
+/// `0.8` as `0.80`.
+fn cents(v: f32) -> str {
+    let n = (most(0.0, v) * 100.0 + 0.5).to_u64()
+    let tail = n % 100
+    if tail < 10 { "${n / 100}.0$tail" } else { "${n / 100}.$tail" }
+}
+
+// What the visitor does.
+
+pub fn hear(mut s: Show, what: str, id: str, a: f32, b: f32) needs { stage.Page } {
+    if what == "move" { s.pointer = .Some((a, b)) }
+    if what == "down" { s.down = s.view.now }
+    if what == "seen" { enter(mut s, id) }
+    if what == "input" { turn(mut s, id, a) }
+    if what == "key" { typed(mut s, id) }
+    if what == "press" { pressed(mut s, id, a) }
+}
+
+fn pressed(mut s: Show, id: str, clicks: f32) needs { stage.Page } {
+    if id == "press" {
+        let force = if clicks > 0.0 { least(1.0, 0.42 + (s.view.now - s.down) / 1.1) } else { 0.7 }
+        beat(mut s, force)
+    }
+    if id == "next" { walk(mut s, (s.step + 1) % STEPS) }
+    if id == "back" && s.step > 0 { let to = s.step - 1; walk(mut s, to) }
+    if id.starts_with("part-") { s.part = id[5..id.len()].clone() }
+}
+
+fn turn(mut s: Show, id: str, v: f32) needs { stage.Page } {
+    if id == "lub" { s.lub = v }
+    if id == "dub" { s.dub = v }
+    if id == "rate" { s.rest = v; s.bpm = v }
+    stage.Page.words("$id-is", if id == "rate" { "${v.to_u64()}" } else { cents(v) })
+}
+
+fn typed(mut s: Show, key: str) {
+    if key.len() != 1 { return }
+    s.typed.push(key)
+    if s.typed.ends_with("kit") { s.twin = !s.twin; s.typed = ""; s.drawn = false }
+    if s.typed.len() > 20 { s.typed = "" }
+}
+
+fn beat(mut s: Show, force: f32) needs { stage.Page } {
+    s.force = most(s.force, force)
+    s.phase = 0.06
+    s.bpm = least(170.0, s.bpm + 10.0)
+    if s.scene == "keep" && len_of(s, 0) < 40 { let at = s.view.now - s.began; ask(mut s, "remember", at, force); tell_kept(s) }
+    if s.scene == "point" && s.presses < 2 {
+        s.presses += 1
+        if s.presses == 1 { ask(mut s, "remember", 7.0, force) } else { ask(mut s, "echo", 0.0, 0.0) }
+        tell_held(s)
+    }
+}
+
+// The scenes.
+
+fn enter(mut s: Show, scene: str) needs { stage.Page } {
+    if s.scene == scene { return }
+    s.scene = scene.clone()
+    stage.Page.set("top", "scene", scene)
+    if scene == "keep" { fresh(mut s); tell_kept(s) }
+    if scene == "point" {
+        fresh(mut s)
+        let at: f32 = 0.0
+        for force in [0.8f32, 0.55, 0.7, 0.4, 0.9, 0.6, 0.5] { ask(mut s, "remember", at, force); at += 1.0 }
+        s.held = s.base
+        s.presses = 0
+        tell_held(s)
+    }
+    if scene == "leave" { s.drops.clear(); walk(mut s, 0) }
+}
+
+fn fresh(mut s: Show) needs { stage.Page } {
+    stage.Page.lab("heart")
+    s.lists.clear()
+    s.drops.clear()
+    s.base = 0
+    s.live = true
+    s.moved = false
+    s.began = s.view.now
+}
+
+fn len_of(s: Show, owner: u32) -> u32 {
+    for l in s.lists { if l.owner == owner { return l.len } }
+    0
+}
+
+/// Asks the heart to do something, then takes down where its lists are.
+fn ask(mut s: Show, what: str, a: f32, b: f32) needs { stage.Page } {
+    let into: Vec<f64> = []
+    for _ in 0..15u64 { into.push(0.0) }
+    let n = stage.Page.ask(what, a, b, 0, mut into)
+    let before: u32 = 0
+    for l in s.lists { if l.owner == 0 { before = l.at } }
+    s.lists.clear()
+    for i in 0..n.to_u64() { take_down(mut s, into, i * stage.REPORT) }
+    for l in s.lists { if l.owner == 0 && before != 0 && l.at != before { s.moved = true } }
+}
+
+fn take_down(mut s: Show, rows: [f64], i: u64) {
+    let owner = rows[i + 1].to_u32()
+    let room = rows[i + 4].to_u32()
+    if owner == stage.NUMBER { s.peak = rows[i + 2].to_f32(); return }
+    s.line = rows[i].to_u32()
+    s.owner = owner
+    if owner == 5 || room == 0 { return }
+    let at = rows[i + 2].to_u32()
+    if s.base == 0 { s.base = at }
+    s.lists.push(List { owner, at, len: rows[i + 3].to_u32(), room, size: if owner == 1 { 4 } else { 8 } })
+}
+
+const STEPS: u32 = 6
+
+/// Runs `visit` again in a new heart, and halts it at report `step`. Its memory stays as it was there.
+fn walk(mut s: Show, step: u32) needs { stage.Page } {
+    fresh_walk(mut s)
+    let into: Vec<f64> = []
+    for _ in 0..50u64 { into.push(0.0) }
+    let n = stage.Page.ask("visit", 0.0, 0.0, step + 1, mut into)
+    for i in 0..n.to_u64() { s.lists.clear(); take_down(mut s, into, i * stage.REPORT) }
+    point_at(s.line, "")
+    s.step = step
+    for line in [2u32, 3, 11, 12, 13, 5] { point_at(line, if line == s.line { "on" } else { "" }) }
+    stage.Page.words("told", told(step, s.peak))
+    stage.Page.words("owner-is", name_of(s.owner))
+    stage.Page.words("next", if step + 1 == STEPS { "Again" } else { "Next line" })
+}
+
+fn fresh_walk(mut s: Show) needs { stage.Page } {
+    stage.Page.lab("heart")
+    s.lists.clear()
+    s.base = 0
+    s.live = false
+}
+
+/// Lines from 11 are in `archive`, and the rest are in `visit`.
+fn point_at(line: u32, value: str) needs { stage.Page } {
+    stage.Page.set(if line > 10 { "heart-archive-${line - 10}" } else { "heart-visit-$line" }, "on", value)
+}
+
+fn name_of(owner: u32) -> str {
+    match owner { 0 => "beats", 1 => "gaps", 2 => "echoes", 3 => "archive", 4 => "next", _ => "nobody" }
+}
+
+fn color_of(owner: u32) -> u32 { match owner { 1 => BONE, 2 => AMBER, _ => RED } }
+
+// The words that change.
+
+fn tell_kept(s: Show) needs { stage.Page } {
+    let n = len_of(s, 0)
+    let room: u32 = 0
+    for l in s.lists { if l.owner == 0 { room = l.room } }
+    let text = if n == 0 { "Hold longer for a stronger beat." }
+        else if n < 7 { "$n of 7 places used. Fill them." }
+        else if n == 7 { "Full. What happens to one more?" }
+        else if s.moved && n < 11 { "It ran out of room, and the gaps were in the way. So every beat moved, and the old place is free." }
+        else if n == 40 { "Forty beats. That's enough for this page." }
+        else { "$n beats, with room for $room." }
+    stage.Page.words("kept", text)
+}
+
+fn tell_held(s: Show) needs { stage.Page } {
+    stage.Page.words("held", match s.presses {
+        0 => "The page wrote down where the first beat is. Press the heart again."
+        1 => "Every beat moved. The page is still reading the old place, where 0.80 has already become 0.00. Press again."
+        _ => "Something else moved in. The page asked for your first beat and got a stranger's."
+    })
+    stage.Page.words("first-at", "${s.held}")
+    stage.Page.hide("refused", if s.presses < 2 { 1 } else { 0 })
+    stage.Page.set("first", "wrong", if s.presses > 1 { "yes" } else { "" })
+}
+
+fn told(step: u32, peak: f32) -> str {
+    match step {
+        0 => "beats owns six beats. Owning them means one thing: it has to let them go."
+        1 => "peak looked, and answered ${cents(peak)}. Looking changes nothing. beats still owns them."
+        2 => "move hands them over. No beat went anywhere. Only the owner changed."
+        3 => "archive looks too, and also gets ${cents(peak)}."
+        4 => "archive ended while it owned the beats, so they're gone. Nobody cleaned up later. The compiler put it here when it built the program."
+        _ => "The next six beats land in the same place. That's how we know it was free."
+    }
+}
+
+// Each frame.
+
+pub fn frame(mut s: Show, view: stage.View) needs { stage.Page } {
+    let gap = if s.view.now > 0.0 { view.now - s.view.now } else { 0.0 }
+    if s.view.wide != view.wide || s.view.tall != view.tall { s.drawn = false }
+    s.view = view
+    s.dt = most(0.0, least(0.034, gap))
+    if !view.still {
+        s.bpm += (s.rest - s.bpm) * s.dt * 1.5
+        s.force *= (-4.0 * s.dt).exp()
+        s.phase += s.dt * s.bpm / 60.0
+        if s.phase >= 1.0 { s.phase -= 1.0 }
+    }
+    draw_heart(mut s, gap)
+    let field = stage.where_is("field")
+    let memory = s.scene == "keep" || s.scene == "point" || s.scene == "leave"
+    s.shown = if view.still { if memory { 1.0 } else { 0.0 } } else { ease(s.shown, if memory { 1.0 } else { 0.0 }, s.dt * 7.0) }
+    if s.shown > 0.02 && s.base > 0 {
+        lay_out(mut s, field)
+        draw_memory(s)
+        move_drops(mut s)
+        for d in s.drops { draw_drop(d, s.shown) }
+    }
+    if s.scene == "beat" { draw_beat(s, field) }
+    if s.scene == "point" && s.held > 0 { draw_held(s) }
+    if s.scene == "leave" && s.owner < 5 { draw_owner(s) }
+    if s.scene == "all" { draw_body(s) }
+}
+
+/// Sharpens while frames are quick, softens when they're late, and gives up after three very late ones.
+fn Pace.keep(mut p: Pace, gap: f32) {
+    p.late = if gap > 0.25 && gap < 10.0 { p.late + 1 } else { 0 }
+    if p.late == 3 { p.stopped = true; return }
+    if p.scale < p.top {
+        p.quick = if gap > 0.0 && gap < 0.04 { p.quick + 1 } else { 0 }
+        if p.quick == 4 { p.scale = least(p.top, p.scale * 1.6); p.quick = 0 }
+    }
+    p.slow = if gap > 0.04 { p.slow + 1 } else if p.slow > 0 { p.slow - 1 } else { 0 }
+    if p.slow > 12 && p.scale > 0.25 { p.scale *= 0.7; p.top = p.scale; p.slow = 0 }
+}
+
+fn draw_heart(mut s: Show, gap: f32) needs { stage.Page } {
+    let card = match s.card {
+        .Some(c) => c
+        .None => {
+            let c = stage.Page.shader(liquid.SKIN)
+            s.pace.top = least(1.5, s.view.dense)
+            s.card = .Some(c)
+            if c == 0 { stage.Page.set("press", "flat", "yes") }
+            c
+        }
+    }
+    if card == 0 { return }
+    let calm = s.view.still || card == 1 || s.pace.stopped
+    let home = stage.where_is("press")
+    let short = least(s.view.wide, s.view.tall)
+    let (mx, my) = home.mid()
+    let goal = ((2.0 * mx - s.view.wide) / short, -(2.0 * my - s.view.tall) / short, home.w / (short * 0.66))
+    let at = if calm { goal } else { s.place ?? goal }
+    let near = (ease(at.0, goal.0, s.dt * 5.0), ease(at.1, goal.1, s.dt * 5.0), ease(at.2, goal.2, s.dt * 5.0))
+    let still_there = s.place is .Some(p) && p.0 == near.0 && p.1 == near.1 && p.2 == near.2
+    s.place = .Some(near)
+    // A page that can't animate the heart draws it once for each place it rests.
+    if calm && s.drawn && still_there { return }
+    s.drawn = true
+    if !calm { s.pace.keep(gap); s.time += s.dt }
+    let place = (near.0, near.1 - 0.1 * near.2, near.2)
+    if s.pointer is .Some(p) {
+        let x = ((2.0 * p.0 - s.view.wide) / short - place.0) / place.2 * 1.35
+        let y = ((-(2.0 * p.1 - s.view.tall) / short - place.1) / place.2 - 0.16) * 1.35
+        s.hand = (ease(s.hand.0, x, s.dt * 5.0), ease(s.hand.1, y, s.dt * 5.0))
+    }
+    let squeeze = if calm { 0.0 } else { heart.squeeze(s.phase, s.lub, s.dub) }
+    liquid.pose(liquid.Pose { t: s.time, squeeze, force: if calm { 0.0 } else { s.force }, hand: s.hand, twin: s.twin, place }, s.pace.scale)
+}
+
+/// The curve of one beat, and where in it the heart is now.
+fn draw_beat(s: Show, f: stage.Box) needs { stage.Page } {
+    let tall = f.h * 0.62 / 1.6
+    let floor = f.y + f.h * 0.82
+    let points: Vec<f32> = []
+    for i in 0..161u64 {
+        let t = i.to_f32() / 160.0
+        points.push(f.x + f.w * t)
+        points.push(floor - heart.squeeze(t, s.lub, s.dub) * tall)
+    }
+    stage.Page.ink(RED, 1.0, 2.0)
+    stage.Page.line(points)
+    let now = heart.squeeze(s.phase, s.lub, s.dub)
+    stage.Page.ink(BONE, 1.0, 1.0)
+    stage.Page.disc(f.x + f.w * s.phase, floor - now * tall, 5.0)
+    stage.Page.ink(DIM, 1.0, 1.0)
+    stage.Page.label(f.x, floor + 22.0, 12.0, 0, "one beat")
+    stage.Page.label(f.x + f.w, floor + 22.0, 12.0, 2, cents(now))
+}
+
+// The heart's memory: ten squares of eight bytes to a row.
+
+fn lay_out(mut s: Show, f: stage.Box) {
+    let end = s.base
+    for l in s.lists { let to = l.at + l.room * l.size; if to > end { end = to } }
+    let need = ((end - s.base + 79) / 80).to_f32()
+    let want = most(if s.live { 5.0 } else { 4.0 }, need)
+    let rows = if s.view.still || (want - s.grid.rows).abs() < 0.01 { want } else { ease(s.grid.rows, want, s.dt * 8.0) }
+    let unit = least(f.w / ACROSS.to_f32(), f.h / rows / TALL)
+    s.grid = Grid { unit, rows, left: f.x + (f.w - unit * ACROSS.to_f32()) / 2.0, top: f.y }
+}
+
+/// The middle of the square that holds byte `at`.
+fn spot(s: Show, at: u32) -> (f32, f32) {
+    let n = ((at - s.base) / 8).to_u64()
+    (s.grid.left + ((n % ACROSS).to_f32() + 0.5) * s.grid.unit, s.grid.top + ((n / ACROSS).to_f32() + 0.5) * s.grid.unit * TALL)
+}
+
+fn owned(s: Show, at: u32) -> bool {
+    for l in s.lists { if at >= l.at && at < l.at + l.room * l.size { return true } }
+    false
+}
+
+fn draw_memory(s: Show) needs { stage.Page } {
+    let rows = (s.grid.rows + 0.5).to_u32()
+    let size = most(9.0, least(12.0, s.grid.unit * 0.27))
+    for i in 0..rows * 10 { draw_square(s, s.base + i * 8) }
+    if s.view.wide > 900.0 {
+        stage.Page.ink(DIM, s.shown, 1.0)
+        for r in 0..rows { let (x, y) = spot(s, s.base + r * 80); stage.Page.label(x - s.grid.unit * 0.5 - 14.0, y, size, 2, "${s.base + r * 80}") }
+    }
+    for l in s.lists { draw_list(s, l, size) }
+}
+
+/// Bytes that belong to nobody keep their old contents until something else is written there.
+fn draw_square(s: Show, at: u32) needs { stage.Page } {
+    let (x, y) = spot(s, at)
+    stage.Page.ink(0x3A2A2D, s.shown, 1.0)
+    stage.Page.disc(x, y, 1.3)
+    if owned(s, at) { return }
+    let left = stage.Page.peek(at + 4)
+    if left < 0.04 || left > 1.7 { return }
+    stage.Page.ink(0x7C3B45, s.shown, 1.0)
+    stage.Page.ring(x, y, s.grid.unit * 0.4 * left.sqrt(), 2.0)
+}
+
+fn draw_list(s: Show, l: List, size: f32) needs { stage.Page } {
+    let first = ((l.at - s.base) / 8).to_u64()
+    let last = first + (l.room * l.size / 8).to_u64()
+    stage.Page.ink(color_of(l.owner), s.shown * 0.5, 1.0)
+    let a = first
+    while a < last {
+        let b = std.num.min<u64>(last, (a / ACROSS + 1) * ACROSS)
+        let (x, y) = spot(s, s.base + (a * 8).to_u32())
+        stage.Page.frame(x - s.grid.unit * 0.5 + 1.5, y - s.grid.unit * 0.59 + 1.5, (b - a).to_f32() * s.grid.unit - 3.0, s.grid.unit * 1.1, s.grid.unit * 0.24)
+        a = b
+    }
+    let after = first + ((l.len * l.size + 7) / 8).to_u64()
+    if after % ACROSS == 0 { return }
+    let (x, y) = spot(s, s.base + (after * 8).to_u32())
+    stage.Page.ink(color_of(l.owner), s.shown, 1.0)
+    stage.Page.label(x - s.grid.unit * 0.32, y, size, 0, name_of(l.owner))
+}
+
+/// Sends each drop toward the bytes it stands for, on a spring.
+fn move_drops(mut s: Show) needs { stage.Page } {
+    for d in mut s.drops { d.wanted = false }
+    let lists = s.lists.clone()
+    for l in lists { for i in 0..l.len { want(mut s, l, i) } }
+    let dt = s.dt
+    let still = s.view.still
+    let unit = s.grid.unit
+    for d in mut s.drops { if !d.wanted { d.r = if still { 0.0 } else { d.r * (-10.0 * dt).exp() } } }
+    s.drops.retain { d => d.wanted || d.r > unit * 0.01 }
+}
+
+fn want(mut s: Show, l: List, i: u32) needs { stage.Page } {
+    let at = l.at + i * l.size
+    let (x, y) = spot(s, at)
+    let small = l.size == 4
+    let force = stage.Page.peek(if small { at } else { at + 4 })
+    // Two gaps share a square. A stronger beat is a bigger drop.
+    let tx = if !small { x } else if (at - s.base) % 8 == 0 { x - 0.22 * s.grid.unit } else { x + 0.22 * s.grid.unit }
+    let r = if small { s.grid.unit * (0.07 + 0.09 * least(1.0, force / 2.0)) } else { s.grid.unit * 0.44 * least(1.1, most(0.0, force)).sqrt() }
+    // While the heart is live a drop is a beat, which can move. In the walk it is a place, which can't.
+    let key = if s.live { l.owner * 1000 + i } else { 100000 + (at - s.base) / 8 }
+    let n = s.drops.find_index { (d: Drop) -> bool => d.key == key } ?? s.drops.len()
+    if n == s.drops.len() {
+        let (hx, hy) = stage.where_is("press").mid()
+        let falls = s.live && l.owner == 0
+        s.drops.push(Drop { key, x: if falls { hx } else { tx }, y: if falls { hy } else { y }, r: 0.0, vx: 0.0, vy: 0.0, tx, ty: y, wait: 0.0, color: color_of(l.owner), wanted: true })
+    }
+    let d = s.drops[n].clone()
+    d.wanted = true
+    if (d.tx - tx).abs() + (d.ty - y).abs() > s.grid.unit * 1.5 { d.wait = i.to_f32() * 0.035 }
+    d.tx = tx
+    d.ty = y
+    if s.view.still { d.x = tx; d.y = y; d.r = r } else if d.wait > 0.0 { d.wait -= s.dt } else { spring(mut d, r, s.dt) }
+    s.drops[n] = d
+}
+
+fn spring(mut d: Drop, r: f32, dt: f32) {
+    d.vx += ((d.tx - d.x) * 130.0 - d.vx * 17.0) * dt
+    d.vy += ((d.ty - d.y) * 130.0 - d.vy * 17.0) * dt
+    d.x += d.vx * dt
+    d.y += d.vy * dt
+    d.r = ease(d.r, r, dt * 9.0)
+}
+
+fn draw_drop(d: Drop, alpha: f32) needs { stage.Page } {
+    stage.Page.ink(d.color, alpha, 1.0)
+    if d.color != RED { stage.Page.disc(d.x, d.y, d.r); return }
+    stage.Page.ball(d.x, d.y, d.r, 0xFF4A5C, 0x74071A)
+    stage.Page.ink(0xFFEBE6, alpha * 0.7, 1.0)
+    stage.Page.disc(d.x - d.r * 0.34, d.y - d.r * 0.42, d.r * 0.13)
+}
+
+// Vessels: who holds what.
+
+fn mix(a: f32, b: f32, c: f32, d: f32, t: f32) -> f32 {
+    let u = 1.0 - t
+    u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
+}
+
+/// A line from one point to another. A little blood runs along it with each beat.
+fn vessel(s: Show, from: (f32, f32), to: (f32, f32), color: u32, thick: f32, alpha: f32) needs { stage.Page } {
+    let bend = least(60.0, (to.1 - from.1).abs() * 0.3 + 14.0)
+    let sign: f32 = if to.1 > from.1 { -1.0 } else { 1.0 }
+    let mid = (from.0 + to.0) / 2.0
+    let y1 = from.1 + sign * bend * 0.2
+    let y2 = to.1 + sign * bend
+    stage.Page.ink(color, alpha, thick)
+    stage.Page.curve([from.0, from.1, mid, y1, mid, y2, to.0, to.1])
+    if s.view.still { return }
+    stage.Page.disc(mix(from.0, mid, mid, to.0, s.phase), mix(from.1, y1, y2, to.1, s.phase), thick * 1.9)
+}
+
+/// Where a vessel leaves a box: its right side, or its top when the drawing is above the words.
+fn way_out(s: Show, b: stage.Box) -> (f32, f32) {
+    if s.view.wide > 900.0 { (b.x + b.w + 8.0, b.y + b.h / 2.0) } else { (b.x + b.w * 0.94, b.y - 6.0) }
+}
+
+fn draw_held(s: Show) needs { stage.Page } {
+    let (x, y) = spot(s, s.held)
+    let from = way_out(s, stage.where_is("first"))
+    if s.view.wide > 900.0 { vessel(s, from, (x, y), BONE, 1.6, s.shown) }
+    stage.Page.ink(BONE, s.shown, 1.6)
+    stage.Page.ring(x, y, s.grid.unit * 0.5, 0.0)
+    stage.Page.words("first-is", cents(stage.Page.peek(s.held + 4)))
+}
+
+fn draw_owner(s: Show) needs { stage.Page } {
+    if s.lists.is_empty() || s.view.wide <= 900.0 { return }
+    let (x, y) = spot(s, s.lists[0].at)
+    vessel(s, way_out(s, stage.where_is("owner")), (x - s.grid.unit * 0.5, y), RED, 1.6, s.shown)
+}
+
+/// The language, joined up around the heart.
+fn draw_body(s: Show) needs { stage.Page } {
+    for l in islands.links() {
+        let lit = l.a == s.part || l.b == s.part
+        let from = stage.where_is("part-${l.a}").mid()
+        let to = stage.where_is("part-${l.b}").mid()
+        vessel(s, from, to, if lit { RED } else { 0x4A1A22 }, if lit { 2.0 } else { 1.0 }, if lit { 1.0 } else { 0.8 })
+    }
+}

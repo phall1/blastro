@@ -78,15 +78,38 @@ blood build blastro.cli.main -o build/blastro
 | `src/pages/notes/[notes].blastro` | one page per file in `content/notes/`, passed as `entry` |
 | `src/components/*.blastro` | components, with `props { .. }` and `<slot/>` |
 | `src/islands/*.blastro` | islands |
-| `src/programs/NAME.blood` | your own Blood program, compiled to `/_b/NAME.wasm` |
+| `src/programs/*.blood` | live pages and the Blood they share: see below |
 | `src/**/*.blood` | other Blood of yours, in `namespace site` (`islands` under `src/islands/`) |
 | `src/styles/*.css` | global styles; a `<style>` in a component only affects that component |
 | `content/NAME/*.md` | a collection: flat `key: value` front matter, then Markdown |
 | `public/` | copied as is |
 
-A program is `namespace NAME`, exports functions called `NAME_*`, and may ask the page for functions called `page_*`. A page loads it with a script of its own. `blastro.Site.source("NAME", "beat")` gives a page the highlighted source of `fn beat`, without lines that end in `// hide`, and the build fails if there is no such function.
+## A live page
 
-In markup: `{value}` is escaped, `{@html value}` isn't, `?name={bool}` adds or drops an attribute, and `{#if}`, `{:else}`, `{#for}` and `{#let}` do what they say. In an island, `on:EVENT={.Msg}` sends a message, `on:every-1000={.Tick}` sends one each second, and `blastro.VALUE` stands for an input's text.
+Islands are for buttons and forms. For anything that moves, a Blood program runs the page, and you write no JavaScript. Put `<b-stage program="show"></b-stage>` in a page and this in `src/programs/show.blood`:
+
+```rust
+namespace show
+
+pub struct Show { x: f32 }
+
+pub fn open() -> Show { Show { x: 0.0 } }
+
+pub fn hear(mut s: Show, what: str, id: str, a: f32, b: f32) { if what == "move" { s.x = a } }
+
+pub fn frame(mut s: Show, view: stage.View) needs { stage.Page } {
+    stage.Page.ink(0xE0213C, 1.0, 1.0)
+    stage.Page.disc(s.x, view.tall / 2.0, 20.0)
+}
+```
+
+`hear` gets `move`, `down`, `press`, `input`, `key` and, when a `data-scene` section is on screen, `seen`. [`stage.blood`](packages/stage/stage.blood) lists what a program may ask of its page: a pen, a shader, the text of an element, and a second program to study in memory of its own (name it in `with`). A file in `src/programs/` without an `open` is shared code.
+
+`blastro.Site.source("show", "frame")` gives a page the highlighted source of `fn frame`, without lines that end in `// hide`. The build fails if there is no such function.
+
+## In markup
+
+`{value}` is escaped, `{@html value}` isn't, `?name={bool}` adds or drops an attribute, and `{#if}`, `{:else}`, `{#for}` and `{#let}` do what they say. In an island, `on:EVENT={.Msg}` sends a message, `on:every-1000={.Tick}` sends one each second, and `blastro.VALUE` stands for an input's text.
 
 ## Not here yet
 
@@ -96,8 +119,9 @@ Server rendering, forms and sessions, image resizing, RSS and sitemaps, typed fr
 
 - [`packages/compiler`](packages/compiler): `.blastro` text to Blood source, with a line map. Pure.
 - [`packages/runtime`](packages/runtime): escaped HTML and the island protocol. Pure, and small because browsers download it.
+- [`packages/stage`](packages/stage): what a live page may ask of the browser.
 - [`packages/site`](packages/site): Markdown, highlighting and writing pages.
-- [`packages/cli`](packages/cli): the command, the dev server, and the one JavaScript file that puts an island's HTML on the page.
+- [`packages/cli`](packages/cli): the command, the dev server, and the only JavaScript: two small files that connect islands and live pages to the browser.
 
 ```sh
 blood test packages/compiler packages/runtime packages/site

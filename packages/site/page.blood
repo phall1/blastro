@@ -9,7 +9,9 @@ pub fn write_page(out: str, route: str, html: str, head: str) needs { std.sys.Fs
 
 /// `html` as a whole document, with the site's stylesheet and scripts before `</head>`.
 pub fn with_head(html: str, head: str) -> str {
-    let extra = if html.contains("<b-island ") { "$head<script type=\"module\" src=\"/_b/blastro.js\"></script>" } else { head.clone() }
+    let extra = head.clone()
+    if html.contains("<b-island ") { extra.push("<script type=\"module\" src=\"/_b/blastro.js\"></script>") }
+    if html.contains("<b-stage ") { extra.push("<script type=\"module\" src=\"/_b/stage.js\"></script>") }
     let at = html.find("</head>") ?? html.len()
     let doc: str = if html.trim().starts_with("<!") { "" } else { "<!doctype html>" }
     if at == html.len() { doc.push(extra); doc.push(html); return doc }

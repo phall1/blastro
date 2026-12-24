@@ -1,8 +1,7 @@
 name: deploy
 
 # Tests Blastro and builds The Blood Institute with it.
-# While the Institute is being redesigned, blood.institute gets placeholder/ instead.
-# To publish the real site again, delete the placeholder step and change `placeholder` to `site` below.
+# While the Institute is being redesigned, blood.institute gets placeholder/, and site/ goes to a draft address.
 on:
   push:
     branches: [main]
@@ -41,17 +40,21 @@ jobs:
       - name: Test
         run: |
           blood pkg fetch
-          blood test packages/compiler packages/runtime packages/site
+          blood test packages
 
       - name: Build
         run: |
           blood build blastro.cli.main -o build/blastro
           ./build/blastro build site
+          ./build/blastro build placeholder
 
-      - name: Assemble the placeholder
-        run: |
-          mkdir placeholder/dist
-          cp placeholder/index.html placeholder/pulse.js site/public/heart.js site/public/favicon.svg placeholder/dist/
+      - name: Publish the draft
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        working-directory: site
+        run: npx --yes wrangler@4.177.0 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
       - name: Publish blood.institute
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

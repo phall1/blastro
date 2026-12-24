@@ -21,5 +21,4 @@ error[E0502]: cannot borrow `beats` as mutable because it is also borrowed as im
 8 |     beats[0].force = 0.2;
 9 |     println!("{}", first.force);
   |                    ----------- immutable borrow later used here
-
 ```

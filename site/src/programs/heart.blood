@@ -1,4 +1,4 @@
-/// The heart at blood.institute. The page draws what this program says, and reads the memory it uses.
+/// The heart at blood.institute. It runs in memory of its own, and `show.blood` studies it there.
 namespace heart
 
 @repr(C) @derive(Copy)
@@ -7,7 +7,7 @@ pub struct Beat { at: f32, force: f32 }
 pub struct Heart { beats: Vec<Beat>, gaps: Vec<f32>, echoes: Vec<Beat> }
 
 /// How hard the heart squeezes, `phase` of the way through a beat.
-fn squeeze(phase: f32, lub: f32, dub: f32) -> f32 {
+pub fn squeeze(phase: f32, lub: f32, dub: f32) -> f32 {
     lub * bump(phase, 0.12, 0.07) + dub * bump(phase, 0.34, 0.08)
 }
 
@@ -47,58 +47,38 @@ fn visit() needs { Page } {
     Page.number(3, hardest) // hide
     show(3, .Beats, beats) // hide
     archive(move beats)
-    show(9, .Nobody, []) // hide
+    show(13, .Nobody, []) // hide
     let next = six()
     show(5, .Next, next) // hide
 }
 
 fn archive(move beats: Vec<Beat>) needs { Page } {
-    show(7, .Archive, beats) // hide
+    show(11, .Archive, beats) // hide
     let hardest = peak(beats)
-    Page.number(8, hardest) // hide
-    show(8, .Archive, beats) // hide
+    Page.number(12, hardest) // hide
+    show(12, .Archive, beats) // hide
 }
 
-/// Tells the page where a list is and what it owns. The page then reads those bytes itself.
+/// Reports where a list is. Whoever is watching reads the bytes there for themselves.
 extern service Page {
     fn beats(line: u32, owner: u32, list: [Beat], room: u32) -> () = "page_list"
     fn gaps(line: u32, owner: u32, list: [f32], room: u32) -> () = "page_list"
     fn number(line: u32, value: f32) -> () = "page_number"
 }
 
-@derive(Copy) enum Owner { Beats, Gaps, Echoes, Archive, Next, Nobody }
+@derive(Copy) pub enum Owner { Beats, Gaps, Echoes, Archive, Next, Nobody }
 
 fn code(o: Owner) -> u32 { match o { .Beats => 0, .Gaps => 1, .Echoes => 2, .Archive => 3, .Next => 4, .Nobody => 5 } }
 
 fn show(line: u32, owner: Owner, beats: [Beat]) needs { Page } { Page.beats(line, code(owner), beats, 7) }
 
-fn show_all(heart: Heart) needs { Page } {
+pub fn open() -> Heart { Heart { beats: [], gaps: [], echoes: [] } }
+
+pub fn hear(mut heart: Heart, what: str, id: str, a: f32, b: f32) needs { Page } {
+    if what == "visit" { visit(); return }
+    if what == "remember" { remember(mut heart, Beat { at: a, force: b }) }
+    if what == "echo" { echo(mut heart) }
     Page.beats(0, code(.Beats), heart.beats, heart.beats.cap().to_u32())
     Page.gaps(0, code(.Gaps), heart.gaps, heart.gaps.cap().to_u32())
     Page.beats(0, code(.Echoes), heart.echoes, heart.echoes.cap().to_u32())
 }
-
-@export("heart_squeeze")
-pub fn heart_squeeze(phase: f32, lub: f32, dub: f32) -> f32 { squeeze(phase, lub, dub) }
-
-@export("heart_new")
-pub fn heart_new() -> u64 { std.hot.box_new<Heart>(Heart { beats: [], gaps: [], echoes: [] }) }
-
-@export("heart_remember")
-pub fn heart_remember(h: u64, at: f32, force: f32) needs { Page } {
-    let heart = std.hot.box_take<Heart>(h)
-    remember(mut heart, Beat { at, force })
-    show_all(heart)
-    std.hot.box_put(h, move heart)
-}
-
-@export("heart_echo")
-pub fn heart_echo(h: u64) needs { Page } {
-    let heart = std.hot.box_take<Heart>(h)
-    echo(mut heart)
-    show_all(heart)
-    std.hot.box_put(h, move heart)
-}
-
-@export("heart_visit")
-pub fn heart_visit() needs { Page } { visit() }

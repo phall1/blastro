@@ -1,0 +1,15 @@
+namespace blastro.cli
+
+test "a program uses what its code names, not what its comments do" {
+    assert mentions("let x = heart.beat()", "heart")
+    assert mentions("needs { stage.Page }", "stage")
+    assert !mentions("/// Runs heart.blood\nmy_heart.beat()\na.heart.b", "heart")
+}
+
+test "exports carry each function's own needs" {
+    let code = "namespace a\npub struct S {}\npub fn open() -> S { S {} }\npub fn hear(mut s: S, what: str, id: str, a: f32, b: f32) {}\npub fn frame(mut s: S, v: stage.View) needs { stage.Page } {\n}\n"
+    let out = exports_code(Program { name: "a", code, runs: true, uses: [] })
+    assert out.contains("box_new<S>(open())")
+    assert out.contains("a: f32, b: f32) {")
+    assert out.contains("still: u32) needs { stage.Page } {")
+}

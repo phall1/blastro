@@ -1,0 +1,12 @@
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blood Institute</title>
+  <link rel="icon" href="/favicon.svg">
+</head>
+<body id="top">
+  <b-stage program="show" with="heart"></b-stage>
+  <button id="press" data-hold aria-label="Press the heart"></button>
+</body>
+</html>

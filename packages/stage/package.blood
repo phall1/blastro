@@ -1,0 +1,6 @@
+/// `stage`: what a Blood program in the browser may ask of its page.
+Package {
+    name: "stage"
+    caps: []
+    ffi: Ffi { symbols: ["page_*"], common: Link { ld_flags: ["--allow-undefined"] } }
+}

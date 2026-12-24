@@ -7,7 +7,7 @@ enum Msg { Touch(str) }
 fn on(mut s: State, msg: Msg) { match msg { .Touch(id) => s.on = id.clone() } }
 
 struct Part { id: str, name: str, ask: str, at: str }
-struct Link { a: str, b: str, why: str }
+pub struct Link { pub a: str, pub b: str, pub why: str }
 
 fn part(id: str, name: str, ask: str, at: str) -> Part { Part { id: id.clone(), name: name.clone(), ask: ask.clone(), at: at.clone() } }
 fn link(a: str, b: str, why: str) -> Link { Link { a: a.clone(), b: b.clone(), why: why.clone() } }
@@ -33,12 +33,12 @@ fn parts() -> Vec<Part> {
     ]
 }
 
-fn links() -> Vec<Link> {
+pub fn links() -> Vec<Link> {
     [
         link("memory", "values", "A plain number is copied. A value that holds memory has exactly one owner."),
         link("memory", "failure", "When a function fails halfway, whatever it owned is still let go."),
         link("memory", "tasks", "One writer or many readers. The rule that protects your list from you also protects it from another task."),
-        link("memory", "machine", "No garbage collector ships with your program. This heart, all of it, is a 17-kilobyte file."),
+        link("memory", "machine", "No garbage collector ships with your program. This heart is a 28-kilobyte file."),
         link("memory", "speed", "Blood never copies behind your back to keep a value alive. You ask for a copy, so you can find the slow ones."),
         link("values", "shapes", "Every shape is built from smaller values."),
         link("shapes", "failure", "An error is an ordinary type, and the compiler checks that you handled each kind."),
@@ -59,12 +59,6 @@ fn links() -> Vec<Link> {
     ]
 }
 
-fn joined(id: str) -> str {
-    let out: str = ""
-    for l in links() { if l.a == id { out.push(l.b); out.push(" ") } }
-    out
-}
-
 fn other(l: Link, id: str) -> str { if l.a == id { l.b.clone() } else { l.a.clone() } }
 
 fn named(id: str) -> str {
@@ -79,7 +73,7 @@ fn near(a: str, b: str) -> bool {
 ---
 <div class="body" data-on={s.on}>
   {#for p in parts()}
-    <button class="part" id={"part-${p.id}"} style={p.at} data-links={joined(p.id)} ?data-open={p.id == "memory"} ?data-near={near(p.id, s.on)} aria-pressed={if p.id == s.on { "true" } else { "false" }} on:click={.Touch(p.id.clone())}>{p.name}</button>
+    <button class="part" id={"part-${p.id}"} style={p.at} ?data-open={p.id == "memory"} ?data-near={near(p.id, s.on)} aria-pressed={if p.id == s.on { "true" } else { "false" }} on:click={.Touch(p.id.clone())}>{p.name}</button>
   {/for}
 </div>
 <div class="about" role="status">

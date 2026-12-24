@@ -27,3 +27,12 @@ test "pages without islands ship no script" {
     assert with_head("<html><head></head></html>", "<x>") == "<!doctype html><html><head><x></head></html>"
     assert with_head("<head></head><b-island name=\"A\">", "").contains("blastro.js")
 }
+
+test "a stage brings its own script" {
+    let page = with_head("<head></head><b-stage program=\"a\">", "")
+    assert page.contains("/_b/stage.js") && !page.contains("blastro.js")
+}
+
+test "quoted lines can be pointed at" {
+    assert numbered("a\nb\n", "heart-beat").contains("<span class=\"line\" id=\"heart-beat-2\">")
+}

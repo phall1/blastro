@@ -7,10 +7,22 @@ pub struct Collection { pub name: str, pub entries: Vec<blastro.Entry> }
 pub layer Shelf(move shelf: Vec<Collection>, move programs: Vec<(str, str)>): blastro.Site {
     fn entries(collection: str) -> Vec<blastro.Entry> { entries_of(shelf, collection) }
     fn source(program: str, name: str) -> str {
-        let out = blastro.Html.new()
-        for p in programs { if p.0 == program { code(mut out, "blood", blastro.quote(p.1, name)) } }
-        out.finish()
+        for p in programs { if p.0 == program { return numbered(blastro.quote(p.1, name), "$program-$name") } }
+        ""
     }
+}
+
+/// Highlighted Blood, with line `n` in an element called `PREFIX-n`.
+pub fn numbered(text: str, prefix: str) -> str {
+    let all = blastro.Html.new()
+    code(mut all, "blood", text)
+    let out: str = ""
+    let n: u64 = 1
+    for line in all.finish().lines() {
+        out.push("<span class=\"line\" id=\"$prefix-$n\">$line</span>")
+        n += 1
+    }
+    out
 }
 
 /// Every `NAME.blood` in `root`, as its name and text.

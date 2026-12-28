@@ -54,7 +54,7 @@ Load one with `client:load`, `client:idle` or `client:visible`. All the islands 
 
 ## Start
 
-You need Linux or macOS, [Blood](https://github.com/anomalyco/blood#get-started) 0.0.25, Clang and `wasm-ld`. Clang 21 works. Clang 18 is too old for islands.
+You need Linux or macOS, [Blood](https://github.com/anomalyco/blood#get-started) at the version in [`workspace.blood`](workspace.blood), Clang and `wasm-ld`. Clang 21 works. Clang 18 is too old for islands. If the `clang` on your `PATH` is broken, Blastro looks for a working one from Homebrew or your Linux packages, and remembers it.
 
 ```sh
 git clone https://github.com/phall1/blastro && cd blastro
@@ -65,7 +65,7 @@ blood build blastro.cli.main -o build/blastro
 
 | Command | What it does |
 |---|---|
-| `blastro dev DIR` | serves the site and reloads when a file changes |
+| `blastro dev DIR` | serves the site, reloads when a file changes and shows mistakes on the page. `PORT` picks the port |
 | `blastro build DIR` | writes `DIR/dist`, ready for any static host |
 | `blastro check DIR` | builds and checks links without touching `dist` |
 | `blastro routes DIR` | lists pages, components and islands as JSON |
@@ -106,6 +106,23 @@ pub fn frame(mut s: Show, view: stage.View) needs { stage.Page } {
 `hear` gets `move`, `down`, `press`, `input`, `key` and, when a `data-scene` section is on screen, `seen`. [`stage.blood`](packages/stage/stage.blood) lists what a program may ask of its page: a pen, a shader, the text of an element, and a second program to study in memory of its own (name it in `with`). A file in `src/programs/` without an `open` is shared code.
 
 `blastro.Site.source("show", "frame")` gives a page the highlighted source of `fn frame` from `src/programs/show.blood` or `src/islands/show.blood`, without lines that end in `// hide`. The build fails if there is no such function.
+
+A program can also make sounds (`sound`), draw SVG paths (`shape`) and find the tops of letters (`skyline`), so things can land on them.
+
+To see what happens later, open `/?skip=60` in `blastro dev`. It lives through the first minute at once, in silence. On any page, `document.querySelector("b-stage").skip(60)` does the same.
+
+## Deploy
+
+`blastro build` writes plain files, so any static host will do. On GitHub Actions, name a commit of this repository:
+
+```yaml
+- uses: actions/checkout@v7
+- uses: phall1/blastro@COMMIT
+  with:
+    site: .
+```
+
+It installs what it needs and leaves the site in `dist/`. Later runs reuse the built Blastro.
 
 ## In markup
 

@@ -120,14 +120,21 @@ priv fn compiler() -> str needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoEr
 priv fn blood(work: str, words: [str], plan: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError, Stop } {
     let kept = try { std.sys.Fs.read_text("$work/tools")? } catch { std.sys.IoError { .. } | std.Malformed { .. } => "" }
     let settings: Vec<str> = []
-    for line in kept.lines() { if !line.is_empty() { settings.push(line.clone()) } }
-    let first = ask_blood(work, words, settings)?
-    if first.is_empty() { return }
-    if !blames_tools(first) { fail Stop { message: blame(plan, first) } }
+    for line in kept.lines() {
+        let name = line[0..line.find("=") ?? 0].clone()
+        if !name.is_empty() && (std.sys.Env.var(name) ?? "").is_empty() { settings.push(line.clone()) }
+    }
+    let report = ask_blood(work, words, settings)?
+    if !settings.is_empty() && blames_tools(report) {
+        std.sys.Fs.remove("$work/tools")?
+        report = ask_blood(work, words, [])?
+    }
+    if report.is_empty() { return }
+    if !blames_tools(report) { fail Stop { message: blame(plan, report) } }
     let found = working_tools()?
-    let second = if found.is_empty() { first.clone() } else { ask_blood(work, words, found)? }
-    if second.is_empty() { std.sys.write_text("$work/tools", std.text.join(found, "\n"))?; return }
-    fail Stop { message: "${blame(plan, second)}\n  help: Blood needs a Clang that can build WebAssembly, and `wasm-ld`. Install both with `brew install llvm lld` or `apt install clang lld`, or name them in `BLOOD_CC` and `BLOOD_WASM_LD`." }
+    if !found.is_empty() { report = ask_blood(work, words, found)? }
+    if report.is_empty() { std.sys.write_text("$work/tools", std.text.join(found, "\n"))?; return }
+    fail Stop { message: "${blame(plan, report)}\n  help: Blood needs a Clang that can build WebAssembly, and `wasm-ld`. Install both with `brew install llvm lld` or `apt install clang lld`, or name them in `BLOOD_CC` and `BLOOD_WASM_LD`." }
 }
 
 /// Runs Blood and answers what went wrong, or nothing.
@@ -256,20 +263,23 @@ priv fn mime(file: str) -> str {
 
 const RELOAD: str = "<script type=\"module\" src=\"/_b/dev.js\"></script>"
 
+/// Takes the port before it builds, so a second `dev` can't disturb the first. Each port has its own folder.
 priv fn dev(site: str) needs { std.sys.Host } fails { Stop, std.sys.IoError, std.Malformed, http.RouteConflict } {
-    let dist = "$site/.blastro/dev/site"
-    if std.sys.Fs.exists(dist)? { std.sys.Fs.remove_tree(dist)? }
-    let seen = stamp(site)?
-    preview(site, dist, seen)?
+    if !std.sys.Fs.exists("$site/src/pages")? { fail Stop { message: "no pages in $site/src/pages. Try `blastro new my-site`." } }
     let port = std.num.parse_u64(std.sys.Env.var("PORT") ?? "4321") ?? 4321
-    say("http://localhost:$port")?
+    let kind = "dev-$port"
+    let dist = "$site/.blastro/$kind/site"
+    let seen: u64 = 0
+    let ready = false
     provide { Preview(dist) } {
         try {
             http.serve_with(port.to_u16(), http.ServeOptions { tick_ms: .Some(250) }, { _ =>
                 let now = stamp(site) ?? seen
-                if now != seen {
+                if !ready || now != seen {
                     seen = now
-                    preview(site, dist, now) ?? std.sys.Stdio.eprintln("blastro: can't write to $dist")
+                    preview(site, kind, dist, now, !ready) ?? std.sys.Stdio.eprintln("blastro: can't write to $dist")
+                    if !ready { say("http://localhost:$port") ?? {} }
+                    ready = true
                 }
                 .Continue
             })?
@@ -279,17 +289,18 @@ priv fn dev(site: str) needs { std.sys.Host } fails { Stop, std.sys.IoError, std
 
 /// Builds for the browser that is watching. When that fails, the page stays and shows the mistake on top.
 /// `_b/version` holds the number of this attempt, then the mistake if there was one.
-priv fn preview(site: str, dist: str, attempt: u64) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
-    let wrong = try { build(site, "dev", dist, RELOAD)?; "" } catch {
+priv fn preview(site: str, kind: str, dist: str, attempt: u64, fresh: bool) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    if fresh && std.sys.Fs.exists(dist)? { std.sys.Fs.remove_tree(dist)? }
+    let wrong = try { build(site, kind, dist, RELOAD)?; "" } catch {
         Stop { message } => message
         std.sys.IoError { path, .. } => "can't read or write $path"
         std.Malformed { .. } => "a source file isn't UTF-8"
     }
     if !wrong.is_empty() { std.sys.Stdio.eprintln(wrong) }
-    if !std.sys.Fs.exists("$dist/index.html")? {
+    if !wrong.is_empty() && !std.sys.Fs.exists("$dist/_b")? {
         std.sys.Fs.make_dir_all("$dist/_b")?
         let _ = std.sys.Fs.copy_file_with("${home()?}/packages/cli/assets/dev.js", "$dist/_b/dev.js", std.sys.CopyOptions {})?
-        std.sys.write_text("$dist/index.html", "<!doctype html><title>Blastro</title>$RELOAD")?
+        for page in ["index.html", "404.html"] { std.sys.write_text("$dist/$page", "<!doctype html><title>Blastro</title>$RELOAD")? }
     }
     std.sys.write_text("$dist/_b/version", "$attempt\n$wrong")?
 }

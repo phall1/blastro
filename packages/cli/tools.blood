@@ -8,16 +8,18 @@ pub fn blames_tools(report: str) -> bool {
     false
 }
 
-/// Settings for Blood, as `NAME=value`, or none when nothing on this computer works.
-priv fn working_tools() -> Vec<str> needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+/// Settings for Blood, as `NAME=value`, for the tools found here. One that you set yourself is yours.
+priv fn working_tools() -> Vec<str> needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
     let clang: str = ""
     let linker: str = ""
     for home in tool_homes() {
         if clang.is_empty() && answers("$home/clang", "--print-targets", "wasm32")? { clang = "$home/clang" }
         if linker.is_empty() && answers("$home/wasm-ld", "--version", "LLD")? { linker = "$home/wasm-ld" }
     }
-    if clang.is_empty() || linker.is_empty() { return [] }
-    ["BLOOD_CC=$clang", "BLOOD_WASM_LD=$linker"]
+    let out: Vec<str> = []
+    if !clang.is_empty() && (std.sys.Env.var("BLOOD_CC") ?? "").is_empty() { out.push("BLOOD_CC=$clang") }
+    if !linker.is_empty() && (std.sys.Env.var("BLOOD_WASM_LD") ?? "").is_empty() { out.push("BLOOD_WASM_LD=$linker") }
+    out
 }
 
 /// Where Homebrew and Linux packages put them, newest first. Clang 18 is too old for islands.

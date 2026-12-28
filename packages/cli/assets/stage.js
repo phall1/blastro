@@ -5,6 +5,34 @@ const css = (c) => `#${c.toString(16).padStart(6, "0")}`, STOP = new Error("stop
 const VERTEX = `#version 300 es
 void main(){ gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0, 1); }`;
 
+/** What a page can sound like. It wakes on the first press or key, as browsers ask, and sleeps while the page is hidden. */
+class Ear {
+  constructor() {
+    const at = this.at = new AudioContext(), room = at.createConvolver(), wet = at.createGain(), press = at.createDynamicsCompressor();
+    const n = at.sampleRate, echo = at.createBuffer(2, n * 2.4, n), hiss = this.hiss = at.createBuffer(1, n * 2, n);
+    for (const c of [0, 1]) echo.getChannelData(c).forEach((_, i, a) => { a[i] = (Math.random() * 2 - 1) * (1 - i / a.length) ** 3.5; });
+    hiss.getChannelData(0).forEach((_, i, a) => { a[i] = Math.random() * 2 - 1; });
+    this.low = at.createBiquadFilter(); this.low.frequency.value = 20000; this.out = at.createGain(); this.voices = {};
+    room.buffer = echo; wet.gain.value = .35;
+    this.low.connect(press); this.low.connect(room).connect(wet).connect(press); press.connect(this.out).connect(at.destination);
+    document.addEventListener("visibilitychange", () => document.hidden ? at.suspend() : at.resume());
+  }
+  sound(kind, from, to, secs, loud, side) {
+    const { at } = this, now = at.currentTime, gain = at.createGain(), pan = at.createStereoPanner(), noisy = kind > 1, src = noisy ? at.createBufferSource() : at.createOscillator();
+    let pitch = src.frequency, last = src;
+    if (noisy) { src.buffer = this.hiss; src.loop = true; const f = at.createBiquadFilter(); f.type = kind === 2 ? "bandpass" : "lowpass"; pitch = f.frequency; last = src.connect(f); } else src.type = kind ? "triangle" : "sine";
+    pitch.setValueAtTime(from, now); pitch.exponentialRampToValueAtTime(Math.max(1, to), now + secs);
+    gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(loud, now + Math.min(.006, secs / 4)); gain.gain.exponentialRampToValueAtTime(.0001, now + secs);
+    pan.pan.value = Math.max(-1, Math.min(1, side)); last.connect(gain).connect(pan).connect(this.low);
+    src.start(now, noisy ? Math.random() : 0); src.stop(now + secs + .02);
+  }
+  hum(voice, hertz, loud) {
+    const { at } = this;
+    if (!this.voices[voice]) { const o = at.createOscillator(), g = at.createGain(); o.frequency.value = hertz; g.gain.value = 0; o.connect(g).connect(this.low); o.start(); this.voices[voice] = [o, g]; }
+    const [o, g] = this.voices[voice]; o.frequency.setTargetAtTime(hertz, at.currentTime, .2); g.gain.setTargetAtTime(loud, at.currentTime, .4);
+  }
+}
+
 class Program {
   constructor(name, module, stage) {
     this.name = name; this.reports = []; this.stop = 0;
@@ -30,6 +58,8 @@ class Stage extends HTMLElement {
     await Promise.all([...names.map(async (n) => modules[n] = await load(n)), document.fonts.ready]);
     const show = new Program(name, modules[name], this), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const id = (e) => e.target.closest?.("[id]")?.id ?? "";
+    const wake = () => { if (!window.AudioContext) return; this.ear ??= new Ear(); this.ear.out.gain.value = +!this.muted; if (this.ear.at.state !== "running") this.ear.at.resume(); };
+    for (const kind of ["pointerdown", "pointerup", "keydown"]) addEventListener(kind, wake);
     addEventListener("pointermove", (e) => show.hear("move", "", e.clientX, e.clientY));
     addEventListener("pointerdown", (e) => show.hear("down", id(e), e.clientX, e.clientY));
     for (const kind of ["pointerup", "pointercancel"]) addEventListener(kind, () => show.hear("up"));
@@ -78,6 +108,11 @@ class Stage extends HTMLElement {
         if (back.width !== w || back.height !== h) { back.width = w; back.height = h; gl.viewport(0, 0, w, h); }
         gl.uniform2f(this.places.size ??= gl.getUniformLocation(this.program, "size"), w, h); gl.drawArrays(gl.TRIANGLES, 0, 3);
       },
+      page_stencil: (i, n) => this.stencil($(i, n)),
+      page_sound: (...how) => { if (this.ear?.at.state === "running") this.ear.sound(...how); },
+      page_hum: (...how) => this.ear?.hum(...how),
+      page_muffle: (hertz) => this.ear?.low.frequency.setTargetAtTime(hertz, this.ear.at.currentTime, .15),
+      page_mute: (off) => { this.muted = !!off; this.ear?.out.gain.setTargetAtTime(+!off, this.ear.at.currentTime, .05); },
       page_lab: (at, n) => { const name = me.text(at, n); this.lab = new Program(name, modules[name], this); },
       page_ask: (w, n, a, b, stop, at, room) => {
         const { lab } = this, what = me.text(w, n); lab.reports = []; lab.stop = stop;
@@ -93,6 +128,18 @@ class Stage extends HTMLElement {
     };
     for (const [k, f] of Object.entries(page)) page[k] = (...a) => { calls[k] = (calls[k] ?? 0) + 1; return gone.has(k) ? 0 : f(...a); };
     return page;
+  }
+
+  /** Draws an element's text where it stands, for the shader to read. It's drawn again only when something about it changes. */
+  stencil(e) {
+    const { gl } = this; if (!e || !gl) return;
+    const r = e.getBoundingClientRect(), s = getComputedStyle(e), dense = Math.min(2, devicePixelRatio), key = [innerWidth, innerHeight, dense, r.x, r.y, r.width, s.fontSize, e.textContent].join();
+    if (key === this.cut) return; this.cut = key;
+    const c = document.createElement("canvas"), pen = c.getContext("2d"); c.width = Math.round(innerWidth * dense); c.height = Math.round(innerHeight * dense); pen.scale(dense, dense);
+    pen.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`; pen.fontStretch = "normal"; pen.letterSpacing = s.letterSpacing === "normal" ? "0px" : s.letterSpacing; pen.fillStyle = "#fff";
+    const m = pen.measureText(e.textContent); pen.fillText(e.textContent, r.x, r.y + (r.height - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + m.fontBoundingBoxAscent);
+    this.sheet ??= gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.sheet); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   }
 
   /** Answers 0 without a graphics card, 1 for a slow one and 2 for a fast one. */

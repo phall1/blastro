@@ -36,6 +36,18 @@ pub extern service Page {
     fn shader(glsl: [u8]) -> u32 = "page_shader"
     fn uniform(name: [u8], values: [f32], lanes: u32) -> () = "page_uniform"
     fn fill(scale: f32) -> () = "page_fill"
+    /// Gives the shader an element's text, where it stands on the page, as the alpha of `sampler2D stencil`.
+    fn stencil(id: [u8]) -> () = "page_stencil"
+
+    // Sound. Browsers allow none before the first press or key, so earlier calls are silent.
+    /// One sound that slides from `from` to `to` hertz. `kind` is 0 for a sine, 1 for a triangle,
+    /// 2 for breath and 3 for dull noise. `side` is -1 for left and 1 for right.
+    fn sound(kind: u32, from: f32, to: f32, secs: f32, loud: f32, side: f32) -> () = "page_sound"
+    /// Holds a note until it is told otherwise. Each `voice` holds one.
+    fn hum(voice: u32, hertz: f32, loud: f32) -> () = "page_hum"
+    /// Takes away everything above `hertz`, as water does.
+    fn muffle(hertz: f32) -> () = "page_muffle"
+    fn mute(off: u32) -> () = "page_mute"
 
     // Another program, in memory of its own, for this one to study.
     fn lab(name: [u8]) -> () = "page_lab"

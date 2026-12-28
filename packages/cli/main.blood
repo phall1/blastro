@@ -11,9 +11,6 @@ blastro: websites in Blood
 
 """
 
-/// The Blood that a site's generated workspace is pinned to.
-const TOOLCHAIN: str = "0.0.25"
-
 pub fn main() -> u8 needs { std.sys.Host } {
     let args = std.os.args()
     let verb = if args.len() > 0 { args[0].clone() } else { "help" }
@@ -27,8 +24,8 @@ pub fn main() -> u8 needs { std.sys.Host } {
 }
 
 priv fn run(verb: str, site: str) needs { std.sys.Host } fails { Stop, std.sys.IoError, std.Malformed, http.RouteConflict } {
-    if verb == "build" { build(site, "$site/dist", "")?; return }
-    if verb == "check" { build(site, "$site/.blastro/check", "")?; return }
+    if verb == "build" { build(site, "build", "$site/dist", "")?; return }
+    if verb == "check" { build(site, "check", "$site/.blastro/check/site", "")?; return }
     if verb == "dev" { return dev(site)? }
     if verb == "new" { return create(site)? }
     if verb == "routes" { return routes(site)? }
@@ -60,10 +57,15 @@ priv fn copy_tree(from: str, to: str, suffix: str) needs { std.sys.Fs } fails { 
     }
 }
 
-priv fn generate(site: str, plan: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError, std.Malformed } {
-    let work = "$site/.blastro/work"
+/// The Blood that Blastro is built with is the Blood that sites are built with.
+priv fn toolchain() -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError, std.Malformed } {
+    pinned(std.sys.Fs.read_text("${home()?}/workspace.blood")?)
+}
+
+priv fn generate(site: str, work: str, plan: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError, std.Malformed } {
     let root = home()?
-    put("$work/workspace.blood", "Workspace { members: [\"app\", \"islands\", \"browser\", \"lib/*\", \"programs/*\"], toolchain: \"$TOOLCHAIN\" }\n")?
+    let toolchain = toolchain()?
+    put("$work/workspace.blood", "Workspace { members: [\"app\", \"islands\", \"browser\", \"lib/*\", \"programs/*\"], toolchain: \"$toolchain\" }\n")?
     put("$work/app/package.blood", "Package { name: \"site\", entry: \"site.main\", deps: [Dep { name: \"blastro\" }, Dep { name: \"blastro.site\", caps: [.Fs] }, Dep { name: \"islands\" }] }\n")?
     put("$work/islands/package.blood", "Package { name: \"islands\", caps: [], deps: [Dep { name: \"blastro\" }] }\n")?
     put("$work/browser/package.blood", "Package { name: \"browser\", caps: [], deps: [Dep { name: \"blastro\" }, Dep { name: \"islands\" }], ffi: Ffi { symbols: [\"blastro_step\"] } }\n")?
@@ -116,14 +118,42 @@ priv fn compiler() -> str needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoEr
 }
 
 priv fn blood(work: str, words: [str], plan: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError, Stop } {
-    let cmd = std.sys.command(compiler()?)
-    std.sys.in_dir(mut cmd, work)
-    for w in words { std.sys.arg(mut cmd, w) }
-    let done = try { std.sys.Process.run_status(cmd)? } catch {
-        std.sys.IoError { .. } => fail Stop { message: "can't run `blood`. Install it from https://github.com/anomalyco/blood#get-started" },
+    let kept = try { std.sys.Fs.read_text("$work/tools")? } catch { std.sys.IoError { .. } | std.Malformed { .. } => "" }
+    let settings: Vec<str> = []
+    for line in kept.lines() {
+        let name = line[0..line.find("=") ?? 0].clone()
+        if !name.is_empty() && (std.sys.Env.var(name) ?? "").is_empty() { settings.push(line.clone()) }
     }
-    if succeeded(done.status) { return }
-    fail Stop { message: blame(plan, "${done.stdout}${done.stderr}") }
+    let report = ask_blood(work, words, settings)?
+    if !settings.is_empty() && blames_tools(report) {
+        std.sys.Fs.remove("$work/tools")?
+        report = ask_blood(work, words, [])?
+    }
+    if report.is_empty() { return }
+    if !blames_tools(report) { fail Stop { message: blame(plan, report) } }
+    let found = working_tools()?
+    if !found.is_empty() { report = ask_blood(work, words, found)? }
+    if report.is_empty() { std.sys.write_text("$work/tools", std.text.join(found, "\n"))?; return }
+    fail Stop { message: "${blame(plan, report)}\n  help: Blood needs a Clang that can build WebAssembly, and `wasm-ld`. Install both with `brew install llvm lld` or `apt install clang lld`, or name them in `BLOOD_CC` and `BLOOD_WASM_LD`." }
+}
+
+/// Runs Blood and answers what went wrong, or nothing.
+priv fn ask_blood(work: str, words: [str], settings: Vec<str>) -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError, Stop } {
+    let cmd = std.sys.command("/usr/bin/env")
+    std.sys.in_dir(mut cmd, work)
+    for s in settings { std.sys.arg(mut cmd, s) }
+    std.sys.arg(mut cmd, compiler()?)
+    for w in words { std.sys.arg(mut cmd, w) }
+    let done = std.sys.Process.run_status(cmd)?
+    match done.status {
+        .Code { code } => {
+            if code == 0 { return "" }
+            if code == 127 { fail Stop { message: "can't run `blood`. Install it from https://github.com/anomalyco/blood#get-started" } }
+        }
+        _ => {}
+    }
+    let report = "${done.stdout}${done.stderr}"
+    if report.is_empty() { "blood stopped without saying why" } else { report }
 }
 
 /// Builds `root` into `NAME.wasm`. WebAssembly is the slow half, so it's only rebuilt when a file in
@@ -138,15 +168,15 @@ priv fn build_wasm(work: str, name: str, root: str, parts: [str], quick: bool, p
     std.enc.push_hex_in(mut now, std.hash.blake3(std.bytes.of_str(all)), 32, .Lower)
     let last = try { std.sys.Fs.read_text("$work/$name.key")? } catch { std.sys.IoError { .. } | std.Malformed { .. } => "" }
     if now == last && std.sys.Fs.exists("$work/$name.wasm")? { return }
-    blood(work, ["--db", ".blood/wasm", "build", root.clone(), "--target", "wasm32", "--emit", "cdylib", "--opt", level, "-o", "$name.wasm"], plan)?
+    blood(work, ["--db", "store/wasm", "build", root.clone(), "--target", "wasm32", "--emit", "cdylib", "--opt", level, "-o", "$name.wasm"], plan)?
     std.sys.write_text("$work/$name.key", now)?
 }
 
 /// A lock from before Blastro moved to a newer Blood is refused, so it's written again.
-priv fn lock(work: str, plan: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Stop, std.sys.IoError } {
+priv fn lock(work: str, plan: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Stop, std.sys.IoError, std.Malformed } {
     let path = "$work/package.lock"
     let old = try { std.sys.Fs.read_text(path)? } catch { std.sys.IoError { .. } | std.Malformed { .. } => "" }
-    if locked_for(old, TOOLCHAIN) { return }
+    if locked_for(old, toolchain()?) { return }
     if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
     blood(work, ["pkg", "lock"], plan)?
 }
@@ -154,14 +184,15 @@ priv fn lock(work: str, plan: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Pro
 /// Whether a lock was written for this version of Blood.
 priv fn locked_for(lock: str, version: str) -> bool { lock.contains("\"refs/tags/v$version\"") }
 
-/// Builds into a fresh folder, then swaps it in, so a failed build never leaves half a site.
-priv fn build(site: str, dist: str, extra: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stop, std.sys.IoError, std.Malformed } {
+/// Builds into a fresh folder, then swaps it in, so a failed build never leaves half a site. Each `kind` of
+/// build works in a folder of its own, so `blastro build` never disturbs a running `blastro dev`.
+priv fn build(site: str, kind: str, dist: str, extra: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stop, std.sys.IoError, std.Malformed } {
     let began = std.sys.Clock.now()
     let plan = plan(site)?
-    generate(site, plan)?
-    let work = "$site/.blastro/work"
+    let work = "$site/.blastro/$kind/work"
+    generate(site, work, plan)?
     lock(work, plan)?
-    let next = "$site/.blastro/next"
+    let next = "$site/.blastro/$kind/next"
     if std.sys.Fs.exists(next)? { std.sys.Fs.remove_tree(next)? }
     std.sys.Fs.make_dir_all("$next/_b")?
     blood(work, ["build", "site.main", "--dev", "-o", "render"], plan)?
@@ -175,9 +206,11 @@ priv fn build(site: str, dist: str, extra: str) needs { std.sys.Fs, std.sys.Env,
         let _ = std.sys.Fs.copy_file_with("$work/${p.name}.wasm", "$next/_b/${p.name}.wasm", std.sys.CopyOptions {})?
     }
     let assets = "${home()?}/packages/cli/assets"
-    let _ = std.sys.Fs.copy_file_with("$assets/blastro.js", "$next/_b/blastro.js", std.sys.CopyOptions {})?
-    let _ = std.sys.Fs.copy_file_with("$assets/stage.js", "$next/_b/stage.js", std.sys.CopyOptions {})?
-    if !extra.is_empty() { let _ = std.sys.Fs.copy_file_with("$assets/dev.js", "$next/_b/dev.js", std.sys.CopyOptions {})? }
+    let scripts: Vec<str> = []
+    if has_islands(plan) { scripts.push("blastro.js") }
+    if plan.programs.any({ p => p.runs }) { scripts.push("stage.js") }
+    if !extra.is_empty() { scripts.push("dev.js") }
+    for s in scripts { let _ = std.sys.Fs.copy_file_with("$assets/$s", "$next/_b/$s", std.sys.CopyOptions {})? }
     copy_tree("$site/public", next, "")?
     let sheet = "/_b/site.${blastro.compiler.scope_of(plan.css)}.css"
     std.sys.write_text("$next$sheet", plan.css)?
@@ -228,28 +261,48 @@ priv fn mime(file: str) -> str {
     "application/octet-stream"
 }
 
+const RELOAD: str = "<script type=\"module\" src=\"/_b/dev.js\"></script>"
+
+/// Takes the port before it builds, so a second `dev` can't disturb the first. Each port has its own folder.
 priv fn dev(site: str) needs { std.sys.Host } fails { Stop, std.sys.IoError, std.Malformed, http.RouteConflict } {
-    let dist = "$site/.blastro/dev"
-    let reload = "<script type=\"module\" src=\"/_b/dev.js\"></script>"
-    build(site, dist, reload)?
-    let seen = stamp(site)?
-    std.sys.write_text("$dist/_b/version", "$seen")?
+    if !std.sys.Fs.exists("$site/src/pages")? { fail Stop { message: "no pages in $site/src/pages. Try `blastro new my-site`." } }
     let port = std.num.parse_u64(std.sys.Env.var("PORT") ?? "4321") ?? 4321
-    say("http://localhost:$port")?
+    let kind = "dev-$port"
+    let dist = "$site/.blastro/$kind/site"
+    let seen: u64 = 0
+    let ready = false
     provide { Preview(dist) } {
-        http.serve_with(port.to_u16(), http.ServeOptions { tick_ms: .Some(250) }, { _ =>
-            let now = stamp(site) ?? seen
-            if now != seen {
-                seen = now
-                try { build(site, dist, reload)?; std.sys.write_text("$dist/_b/version", "$now")? } catch {
-                    Stop { message } => std.sys.Stdio.eprintln(message)
-                    std.sys.IoError { path, .. } => std.sys.Stdio.eprintln("blastro: can't read or write $path")
-                    std.Malformed { .. } => std.sys.Stdio.eprintln("blastro: a source file isn't UTF-8")
+        try {
+            http.serve_with(port.to_u16(), http.ServeOptions { tick_ms: .Some(250) }, { _ =>
+                let now = stamp(site) ?? seen
+                if !ready || now != seen {
+                    seen = now
+                    preview(site, kind, dist, now, !ready) ?? std.sys.Stdio.eprintln("blastro: can't write to $dist")
+                    if !ready { say("http://localhost:$port") ?? {} }
+                    ready = true
                 }
-            }
-            .Continue
-        })?
+                .Continue
+            })?
+        } catch { std.sys.IoError { .. } => fail Stop { message: "can't use port $port. Something else may have it.\n  help: Try `PORT=${port + 1} blastro dev $site`." }, _ => ? }
     }
+}
+
+/// Builds for the browser that is watching. When that fails, the page stays and shows the mistake on top.
+/// `_b/version` holds the number of this attempt, then the mistake if there was one.
+priv fn preview(site: str, kind: str, dist: str, attempt: u64, fresh: bool) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    if fresh && std.sys.Fs.exists(dist)? { std.sys.Fs.remove_tree(dist)? }
+    let wrong = try { build(site, kind, dist, RELOAD)?; "" } catch {
+        Stop { message } => message
+        std.sys.IoError { path, .. } => "can't read or write $path"
+        std.Malformed { .. } => "a source file isn't UTF-8"
+    }
+    if !wrong.is_empty() { std.sys.Stdio.eprintln(wrong) }
+    if !wrong.is_empty() && !std.sys.Fs.exists("$dist/_b")? {
+        std.sys.Fs.make_dir_all("$dist/_b")?
+        let _ = std.sys.Fs.copy_file_with("${home()?}/packages/cli/assets/dev.js", "$dist/_b/dev.js", std.sys.CopyOptions {})?
+        for page in ["index.html", "404.html"] { std.sys.write_text("$dist/$page", "<!doctype html><title>Blastro</title>$RELOAD")? }
+    }
+    std.sys.write_text("$dist/_b/version", "$attempt\n$wrong")?
 }
 
 @derive(std.Json)

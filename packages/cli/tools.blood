@@ -1,0 +1,47 @@
+/// Finds a C compiler and a WebAssembly linker that work, for when the first ones on `PATH` don't.
+/// Version managers leave a `clang` behind that only prints an error, and Blood trusts it.
+namespace blastro.cli
+
+/// Whether a failed build blames the C compiler or the linker, and not the site.
+pub fn blames_tools(report: str) -> bool {
+    for sign in ["emit: cc exit", "cc exit ", "wasm-ld", "BLOOD_CC", "No version is set for shim"] { if report.contains(sign) { return true } }
+    false
+}
+
+/// Settings for Blood, as `NAME=value`, for the tools found here. One that you set yourself is yours.
+priv fn working_tools() -> Vec<str> needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    let clang: str = ""
+    let linker: str = ""
+    for home in tool_homes() {
+        if clang.is_empty() && answers("$home/clang", "--print-targets", "wasm32")? { clang = "$home/clang" }
+        if linker.is_empty() && answers("$home/wasm-ld", "--version", "LLD")? { linker = "$home/wasm-ld" }
+    }
+    let out: Vec<str> = []
+    if !clang.is_empty() && (std.sys.Env.var("BLOOD_CC") ?? "").is_empty() { out.push("BLOOD_CC=$clang") }
+    if !linker.is_empty() && (std.sys.Env.var("BLOOD_WASM_LD") ?? "").is_empty() { out.push("BLOOD_WASM_LD=$linker") }
+    out
+}
+
+/// Where Homebrew and Linux packages put them, newest first. Clang 18 is too old for islands.
+pub fn tool_homes() -> Vec<str> {
+    let out: Vec<str> = []
+    for brew in ["/opt/homebrew/opt", "/usr/local/opt"] {
+        out.push("$brew/llvm/bin")
+        out.push("$brew/lld/bin")
+        for i in 0..6u64 { out.push("$brew/llvm@${26 - i}/bin"); out.push("$brew/lld@${26 - i}/bin") }
+    }
+    for i in 0..6u64 { out.push("/usr/lib/llvm-${26 - i}/bin") }
+    out.push("/usr/bin")
+    out
+}
+
+priv fn answers(tool: str, ask: str, word: str) -> bool needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    if !std.sys.Fs.exists(tool)? { return false }
+    let cmd = std.sys.command(tool)
+    std.sys.arg(mut cmd, ask)
+    let done = try { std.sys.Process.run_status(cmd)? } catch { std.sys.IoError { .. } => return false }
+    succeeded(done.status) && done.stdout.contains(word)
+}
+
+/// The version a workspace pins, such as `0.0.25`.
+pub fn pinned(workspace: str) -> str { between(workspace, "toolchain: \"", "\"") }

@@ -21,3 +21,19 @@ test "a lock belongs to one version of Blood" {
     assert !locked_for(lock, "0.0.25")
     assert !locked_for("", "0.0.25")
 }
+
+test "a broken compiler is told apart from a broken page" {
+    assert blames_tools("error: [lower] rejected emit: cc exit 1: mise ERROR No version is set for shim: clang-23.")
+    assert !blames_tools("[check] rejected missing_struct_field: title at src/pages/404.blastro:1")
+}
+
+test "sites use the Blood that Blastro pins" {
+    assert pinned("Workspace {\n    toolchain: \"0.0.25\"\n}") == "0.0.25"
+    assert pinned("Workspace {}") == ""
+}
+
+test "newer compilers are tried first" {
+    let homes = tool_homes()
+    assert homes[0] == "/opt/homebrew/opt/llvm/bin"
+    assert homes[homes.len() - 1] == "/usr/bin"
+}

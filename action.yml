@@ -1,0 +1,58 @@
+name: Blastro
+description: Build a Blastro site. Installs Blood and Clang, and keeps Blastro itself between runs.
+inputs:
+  site:
+    description: The folder that holds `src/`.
+    default: "."
+runs:
+  using: composite
+  steps:
+    - id: which
+      shell: bash
+      run: |
+        cd "$GITHUB_ACTION_PATH"
+        system=$(if [ -f /etc/os-release ]; then . /etc/os-release; echo "$ID$VERSION_ID"; else echo "macos$(sw_vers -productVersion | cut -d. -f1)"; fi)
+        source=$(find packages examples package.lock workspace.blood -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -c1-16)
+        echo "blood=$(sed -n 's/.*toolchain: "\(.*\)".*/\1/p' workspace.blood)" >> "$GITHUB_OUTPUT"
+        echo "key=blastro-$system-$(uname -m)-$source" >> "$GITHUB_OUTPUT"
+        echo "BLASTRO_BUILT=$HOME/.cache/blastro/$source" >> "$GITHUB_ENV"
+
+    - id: kept
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.blood
+          ${{ env.BLASTRO_BUILT }}
+        key: ${{ steps.which.outputs.key }}
+
+    - name: Install Clang and wasm-ld
+      shell: bash
+      run: |
+        command -v wasm-ld > /dev/null && command -v clang > /dev/null && exit 0
+        if [ "$RUNNER_OS" = macOS ]; then brew install --quiet llvm lld; exit; fi
+        sudo apt-get update -q && sudo apt-get install -qy --no-install-recommends clang lld
+
+    - name: Install Blood and build Blastro
+      if: steps.kept.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        BLOOD_VERSION: ${{ steps.which.outputs.blood }}
+      run: |
+        cd "$RUNNER_TEMP"
+        curl -fsSLO --retry 3 "https://raw.githubusercontent.com/anomalyco/blood/v$BLOOD_VERSION/tools/install/install.sh"
+        sh install.sh --version "$BLOOD_VERSION"
+        mkdir -p "$BLASTRO_BUILT"
+        cd "$GITHUB_ACTION_PATH"
+        cp -R packages examples package.lock workspace.blood "$BLASTRO_BUILT/"
+        cd "$BLASTRO_BUILT"
+        ~/.blood/bin/blood pkg fetch
+        ~/.blood/bin/blood build blastro.cli.main -o build/blastro
+
+    - name: Build the site
+      shell: bash
+      env:
+        SITE: ${{ inputs.site }}
+      run: |
+        echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+        echo "$BLASTRO_BUILT/build" >> "$GITHUB_PATH"
+        "$BLASTRO_BUILT/build/blastro" build "$SITE"

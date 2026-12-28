@@ -13,3 +13,11 @@ test "exports carry each function's own needs" {
     assert out.contains("a: f32, b: f32) {")
     assert out.contains("still: u32) needs { stage.Page } {")
 }
+
+test "a lock belongs to one version of Blood" {
+    let lock = "ref: \"refs/tags/v0.0.21\""
+    assert locked_for(lock, "0.0.21")
+    assert !locked_for(lock, "0.0.2")
+    assert !locked_for(lock, "0.0.25")
+    assert !locked_for("", "0.0.25")
+}

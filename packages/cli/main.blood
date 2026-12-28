@@ -11,6 +11,9 @@ blastro: websites in Blood
 
 """
 
+/// The Blood that a site's generated workspace is pinned to.
+const TOOLCHAIN: str = "0.0.25"
+
 pub fn main() -> u8 needs { std.sys.Host } {
     let args = std.os.args()
     let verb = if args.len() > 0 { args[0].clone() } else { "help" }
@@ -60,7 +63,7 @@ priv fn copy_tree(from: str, to: str, suffix: str) needs { std.sys.Fs } fails { 
 priv fn generate(site: str, plan: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError, std.Malformed } {
     let work = "$site/.blastro/work"
     let root = home()?
-    put("$work/workspace.blood", "Workspace { members: [\"app\", \"islands\", \"browser\", \"lib/*\", \"programs/*\"], toolchain: \"0.0.25\" }\n")?
+    put("$work/workspace.blood", "Workspace { members: [\"app\", \"islands\", \"browser\", \"lib/*\", \"programs/*\"], toolchain: \"$TOOLCHAIN\" }\n")?
     put("$work/app/package.blood", "Package { name: \"site\", entry: \"site.main\", deps: [Dep { name: \"blastro\" }, Dep { name: \"blastro.site\", caps: [.Fs] }, Dep { name: \"islands\" }] }\n")?
     put("$work/islands/package.blood", "Package { name: \"islands\", caps: [], deps: [Dep { name: \"blastro\" }] }\n")?
     put("$work/browser/package.blood", "Package { name: \"browser\", caps: [], deps: [Dep { name: \"blastro\" }, Dep { name: \"islands\" }], ffi: Ffi { symbols: [\"blastro_step\"] } }\n")?
@@ -139,13 +142,25 @@ priv fn build_wasm(work: str, name: str, root: str, parts: [str], quick: bool, p
     std.sys.write_text("$work/$name.key", now)?
 }
 
+/// A lock from before Blastro moved to a newer Blood is refused, so it's written again.
+priv fn lock(work: str, plan: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { Stop, std.sys.IoError } {
+    let path = "$work/package.lock"
+    let old = try { std.sys.Fs.read_text(path)? } catch { std.sys.IoError { .. } | std.Malformed { .. } => "" }
+    if locked_for(old, TOOLCHAIN) { return }
+    if std.sys.Fs.exists(path)? { std.sys.Fs.remove(path)? }
+    blood(work, ["pkg", "lock"], plan)?
+}
+
+/// Whether a lock was written for this version of Blood.
+priv fn locked_for(lock: str, version: str) -> bool { lock.contains("\"refs/tags/v$version\"") }
+
 /// Builds into a fresh folder, then swaps it in, so a failed build never leaves half a site.
 priv fn build(site: str, dist: str, extra: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { Stop, std.sys.IoError, std.Malformed } {
     let began = std.sys.Clock.now()
     let plan = plan(site)?
     generate(site, plan)?
     let work = "$site/.blastro/work"
-    if !std.sys.Fs.exists("$work/package.lock")? { blood(work, ["pkg", "lock"], plan)? }
+    lock(work, plan)?
     let next = "$site/.blastro/next"
     if std.sys.Fs.exists(next)? { std.sys.Fs.remove_tree(next)? }
     std.sys.Fs.make_dir_all("$next/_b")?

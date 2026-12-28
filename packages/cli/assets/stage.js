@@ -64,13 +64,21 @@ class Stage extends HTMLElement {
     addEventListener("contextmenu", (e) => { if (e.target.hasAttribute?.("data-hold")) e.preventDefault(); });
     const eye = new IntersectionObserver((all) => { for (const e of all) if (e.isIntersecting) show.hear("seen", e.target.id); }, { rootMargin: "-50% 0px -50% 0px" });
     document.querySelectorAll("[data-scene][id]").forEach((s) => eye.observe(s));
-    const frame = (now) => {
+    this.ahead = 0; this.last = 0;
+    this.draw = (now) => {
       const wide = innerWidth, tall = innerHeight, dense = Math.min(2, devicePixelRatio), w = Math.round(wide * dense), h = Math.round(tall * dense);
       if (this.front.width !== w || this.front.height !== h) { this.front.width = w; this.front.height = h; }
-      this.pen.setTransform(dense, 0, 0, dense, 0, 0); this.pen.clearRect(0, 0, wide, tall);
-      show.x[`${name}_frame`](show.state, now / 1000, wide, tall, devicePixelRatio, +still); requestAnimationFrame(frame);
+      this.pen.setTransform(dense, 0, 0, dense, 0, 0); this.pen.clearRect(0, 0, wide, tall); this.last = now;
+      show.x[`${name}_frame`](show.state, now / 1000 + this.ahead, wide, tall, devicePixelRatio, +still);
     };
-    requestAnimationFrame(frame);
+    const frame = (now) => { this.draw(now); requestAnimationFrame(frame); };
+    requestAnimationFrame((now) => { frame(now); this.dispatchEvent(new CustomEvent("blastro:start")); });
+  }
+
+  /** Lives through `secs` seconds at once, in silence, at 60 frames a second. For looking at what happens later. */
+  skip(secs) {
+    this.skipping = true;
+    try { for (let i = Math.round(secs * 60); i > 0; i--) { this.ahead += 1 / 60; this.draw(this.last); } } finally { this.skipping = false; }
   }
 
   imports(me) {
@@ -105,11 +113,11 @@ class Stage extends HTMLElement {
       page_shader: (at, n) => this.shader(me.text(at, n)),
       page_uniform: (i, n, at, m, lanes) => { const { gl, program } = this, name = me.text(i, n); gl?.[`uniform${lanes}fv`](this.places[name] ??= gl.getUniformLocation(program, name), me.floats(at, m)); },
       page_fill: (scale) => {
-        const { gl, back } = this, w = Math.max(1, Math.round(innerWidth * scale)), h = Math.max(1, Math.round(innerHeight * scale)); if (!gl) return;
+        const { gl, back } = this, w = Math.max(1, Math.round(innerWidth * scale)), h = Math.max(1, Math.round(innerHeight * scale)); if (!gl || this.skipping) return;
         if (back.width !== w || back.height !== h) { back.width = w; back.height = h; gl.viewport(0, 0, w, h); }
         gl.uniform2f(this.places.size ??= gl.getUniformLocation(this.program, "size"), w, h); gl.drawArrays(gl.TRIANGLES, 0, 3);
       },
-      page_sound: (...how) => { if (this.ear?.at.state === "running") this.ear.sound(...how); },
+      page_sound: (...how) => { if (!this.skipping && this.ear?.at.state === "running") this.ear.sound(...how); },
       page_mute: (off) => { this.muted = !!off; this.ear?.out.gain.setTargetAtTime(+!off, this.ear.at.currentTime, .05); },
       page_lab: (at, n) => { const name = me.text(at, n); this.lab = new Program(name, modules[name], this); },
       page_ask: (w, n, a, b, stop, at, room) => {

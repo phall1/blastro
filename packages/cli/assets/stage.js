@@ -9,11 +9,11 @@ void main(){ gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1
 class Ear {
   constructor() {
     const at = this.at = new AudioContext(), room = at.createConvolver(), wet = at.createGain(), press = at.createDynamicsCompressor();
-    const n = at.sampleRate, echo = at.createBuffer(2, n * 2.4, n), hiss = this.hiss = at.createBuffer(1, n * 2, n);
+    const n = at.sampleRate, echo = at.createBuffer(2, n * .7, n), hiss = this.hiss = at.createBuffer(1, n * 2, n);
     for (const c of [0, 1]) echo.getChannelData(c).forEach((_, i, a) => { a[i] = (Math.random() * 2 - 1) * (1 - i / a.length) ** 3.5; });
     hiss.getChannelData(0).forEach((_, i, a) => { a[i] = Math.random() * 2 - 1; });
     this.mix = at.createGain(); this.out = at.createGain();
-    room.buffer = echo; wet.gain.value = .35;
+    room.buffer = echo; wet.gain.value = .14;
     this.mix.connect(press); this.mix.connect(room).connect(wet).connect(press); press.connect(this.out).connect(at.destination);
     document.addEventListener("visibilitychange", () => document.hidden ? at.suspend() : at.resume());
   }

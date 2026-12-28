@@ -29,6 +29,12 @@ pub extern service Page {
     /// `lean` is 0 to start at `x`, 1 to centre on it and 2 to end there.
     fn label(x: f32, y: f32, size: f32, lean: u32, text: [u8]) -> () = "page_label"
 
+    /// Fills an SVG path drawn around 0, 0. It's stretched by `wide` and `tall`, turned by `turn` radians and put
+    /// at `x`, `y`. An `edge` above 0 draws its outline that thick instead. Paths inside paths are holes.
+    fn shape(path: [u8], x: f32, y: f32, wide: f32, tall: f32, turn: f32, edge: f32) -> () = "page_shape"
+    /// How far down the page an element's letters start, at even steps across it. A step with no ink answers its foot.
+    fn skyline(id: [u8], mut into: [f32]) -> () = "page_skyline"
+
     /// Stretches an image over a box, `across` pixels to a row. A pixel is 0xAABBGGRR.
     fn picture(x: f32, y: f32, w: f32, h: f32, across: u32, pixels: [u32]) -> () = "page_picture"
 
@@ -36,6 +42,12 @@ pub extern service Page {
     fn shader(glsl: [u8]) -> u32 = "page_shader"
     fn uniform(name: [u8], values: [f32], lanes: u32) -> () = "page_uniform"
     fn fill(scale: f32) -> () = "page_fill"
+
+    // Sound. Browsers allow none before the first press or key, so earlier calls are silent.
+    /// One sound that slides from `from` to `to` hertz. `kind` is 0 for a sine, 1 for a triangle,
+    /// 2 for breath and 3 for dull noise. `side` is -1 for left and 1 for right.
+    fn sound(kind: u32, from: f32, to: f32, secs: f32, loud: f32, side: f32) -> () = "page_sound"
+    fn mute(off: u32) -> () = "page_mute"
 
     // Another program, in memory of its own, for this one to study.
     fn lab(name: [u8]) -> () = "page_lab"

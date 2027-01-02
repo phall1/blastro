@@ -1,4 +1,4 @@
-/// `content/NAME/*.md`: flat `key: value` front matter between `---` lines, then Markdown.
+/// `content/NAME/**/*.md`: flat `key: value` front matter between `---` lines, then Markdown.
 namespace blastro.site
 
 pub struct Collection { pub name: str, pub entries: Vec<blastro.Entry> }
@@ -47,16 +47,33 @@ pub fn load(root: str) -> Vec<Collection> needs { std.sys.Fs } fails { std.sys.I
         if !(dir.kind is .Dir) { continue }
         let entries: Vec<blastro.Entry> = []
         let folder = std.path.join(root, dir.name)
-        for file in std.sys.Fs.list(folder)? {
-            if !file.name.ends_with(".md") { continue }
-            let slug = file.name[0..file.name.len() - 3].clone()
-            let text = std.sys.Fs.read_text(std.path.join(folder, file.name))?
-            entries.push(entry(slug, text))
-        }
+        walk_md(folder, "", mut entries)?
         entries.sort_by { (a: blastro.Entry, b: blastro.Entry) -> Ordering => std.Ord.cmp(sort_key(a), sort_key(b)) }
         shelf.push(Collection { name: dir.name.clone(), entries })
     }
     shelf
+}
+
+priv fn walk_md(folder: str, under: str, mut entries: Vec<blastro.Entry>) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let current = if under.is_empty() { folder.clone() } else { std.path.join(folder, under) }
+    for item in std.sys.Fs.list(current)? {
+        let rel = if under.is_empty() { item.name.clone() } else { "$under/${item.name}" }
+        if item.kind is .Dir {
+            walk_md(folder, rel, mut entries)?
+            continue
+        }
+        if !item.name.ends_with(".md") { continue }
+        let slug = slug_of(rel)
+        let text = std.sys.Fs.read_text(std.path.join(folder, rel))?
+        entries.push(entry(slug, text))
+    }
+}
+
+/// Derives a collection slug from a path relative to `content/NAME/`:
+/// `agents.md` -> `agents`, `reference/cli.md` -> `reference/cli`, `reference/index.md` -> `reference`.
+pub fn slug_of(rel: str) -> str {
+    let stem = if rel.ends_with(".md") { rel[0..rel.len() - 3].clone() } else { rel.clone() }
+    if stem.ends_with("/index") { stem[0..stem.len() - 6].clone() } else { stem }
 }
 
 /// Pads `order` so 10 follows 9.
@@ -81,9 +98,140 @@ pub fn entry(slug: str, text: str) -> blastro.Entry {
         }
         body = text[std.num.min(end + 4, text.len())..text.len()].clone()
     }
+    let resolved = slug.clone()
+    for f in fields {
+        if f.0 == "slug" && !f.1.is_empty() { resolved = f.1.clone() }
+    }
     let options = md.Options.plain()
     options.unsafe_html = true
-    blastro.Entry { slug: slug.clone(), html: highlight(md.to_html_with(body, options)), fields }
+    blastro.Entry { slug: resolved, html: highlight(heading_ids(md.to_html_with(body, options))), fields }
+}
+
+/// Adds deterministic `id="..."` attributes to `<h2>`, `<h3>`, and `<h4>` headings that lack one.
+pub fn heading_ids(html: str) -> str {
+    let out = blastro.Html.new()
+    let seen: Vec<str> = []
+    let at: u64 = 0
+    let len = html.len()
+    loop {
+        let start = html.find_from("<h", at) ?? len
+        out.raw(html[at..start])
+        if start == len { break }
+        if start + 3 >= len {
+            out.raw(html[start..len])
+            break
+        }
+        let level = html.byte(start + 2)
+        let after = html.byte(start + 3)
+        let is_heading = (level == '2' || level == '3' || level == '4') && (after == '>' || after == ' ' || after == '\t' || after == '\n')
+        if !is_heading {
+            out.raw(html[start..start + 2])
+            at = start + 2
+            continue
+        }
+        let open_end = html.find_from(">", start + 3) ?? len
+        if open_end == len {
+            out.raw(html[start..len])
+            break
+        }
+        let attrs = html[start + 3..open_end].clone()
+        if existing_id(attrs) is .Some(existing) {
+            if !existing.is_empty() && !seen.contains(existing) { seen.push(existing) }
+            out.raw(html[start..open_end + 1])
+            at = open_end + 1
+            continue
+        }
+        let close_tag = "</h${html[start + 2..start + 3]}>"
+        let close_start = html.find_from(close_tag, open_end + 1) ?? len
+        if close_start == len {
+            out.raw(html[start..open_end + 1])
+            at = open_end + 1
+            continue
+        }
+        let base = heading_slug(html[open_end + 1..close_start].clone())
+        if base.is_empty() {
+            out.raw(html[start..open_end + 1])
+        } else {
+            let id = unique_id(base, mut seen)
+            out.raw(html[start..open_end])
+            out.raw(" id=\"$id\">")
+        }
+        at = open_end + 1
+    }
+    out.finish()
+}
+
+priv fn existing_id(attrs: str) -> Option<str> {
+    let at: u64 = 0
+    loop {
+        let pos = attrs.find_from("id=", at) ?? attrs.len()
+        if pos == attrs.len() { return .None }
+        let ok_before = pos == 0 || attrs.byte(pos - 1) == ' ' || attrs.byte(pos - 1) == '\t' || attrs.byte(pos - 1) == '\n'
+        if !ok_before { at = pos + 3; continue }
+        let val_at = pos + 3
+        if val_at >= attrs.len() { return .Some("") }
+        let q = attrs.byte(val_at)
+        if q == '"' || q == '\'' {
+            let quote = attrs[val_at..val_at + 1].clone()
+            let end = attrs.find_from(quote, val_at + 1) ?? attrs.len()
+            return .Some(attrs[val_at + 1..end].clone())
+        }
+        let end = val_at
+        while end < attrs.len() && attrs.byte(end) != ' ' && attrs.byte(end) != '\t' && attrs.byte(end) != '\n' { end += 1 }
+        return .Some(attrs[val_at..end].clone())
+    }
+}
+
+priv fn strip_tags(html: str) -> str {
+    let out = std.bytes.Bytes.new()
+    let inside = false
+    for i in 0..html.len() {
+        let c = html.byte(i)
+        if c == '<' { inside = true; continue }
+        if c == '>' { inside = false; continue }
+        if !inside { out.push_byte(c) }
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+priv fn heading_slug(inner: str) -> str {
+    let text = plain(strip_tags(inner)).replace("&#x27;", "'").replace("&nbsp;", " ")
+    let out = std.bytes.Bytes.new()
+    let sep = false
+    let any = false
+    for i in 0..text.len() {
+        let c = text.byte(i)
+        if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
+            if sep && any { out.push_byte('-') }
+            sep = false
+            any = true
+            out.push_byte(c)
+        } else if c >= 'A' && c <= 'Z' {
+            if sep && any { out.push_byte('-') }
+            sep = false
+            any = true
+            out.push_byte(c + 32)
+        } else {
+            sep = true
+        }
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+priv fn unique_id(base: str, mut seen: Vec<str>) -> str {
+    if !seen.contains(base) {
+        seen.push(base.clone())
+        return base.clone()
+    }
+    let n: u64 = 1
+    loop {
+        let cand = "$base-$n"
+        if !seen.contains(cand) {
+            seen.push(cand.clone())
+            return cand
+        }
+        n += 1
+    }
 }
 
 priv fn unquote(v: str) -> str {

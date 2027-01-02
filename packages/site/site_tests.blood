@@ -36,3 +36,48 @@ test "a stage brings its own script" {
 test "quoted lines can be pointed at" {
     assert numbered("a\nb\n", "heart-beat").contains("<span class=\"line\" id=\"heart-beat-2\">")
 }
+
+test "recursive collections derive nested slugs and honor frontmatter slug override" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("c/docs/reference")?
+        std.sys.Fs.make_dir_all("c/docs/guides/deep")?
+        std.sys.write_text("c/docs/agents.md", "---\ntitle: Agents\n---\n# Agents\n")?
+        std.sys.write_text("c/docs/reference/cli.md", "---\ntitle: CLI\n---\n# CLI\n")?
+        std.sys.write_text("c/docs/reference/index.md", "---\ntitle: Reference\n---\n# Ref\n")?
+        std.sys.write_text("c/docs/guides/deep/install.md", "---\nslug: installation\ntitle: Install\n---\n# Install\n")?
+        let shelf = load("c")?
+        let docs = entries_of(shelf, "docs")
+        assert docs.len() == 4
+        let slugs: Vec<str> = []
+        for e in docs { slugs.push(e.slug.clone()) }
+        assert slugs.contains("agents")
+        assert slugs.contains("reference/cli")
+        assert slugs.contains("reference")
+        assert slugs.contains("installation")
+    }
+}
+
+test "heading ids are added to h2-h4, deduplicated, and respect existing ids" {
+    let md_src = "# Top\n\n## Getting Started\n\n### `blastro build` & CLI\n\n#### Step 1: Install!\n\n## Getting Started\n\n## Getting Started\n\n<h2 id=\"custom\">Custom Heading</h2>\n\n<h3 data-id=\"not-an-id\">Data Attr</h3>\n"
+    let e = entry("doc", md_src)
+    assert e.html.contains("Top</h1>")
+    assert e.html.contains("<h2 id=\"getting-started\">Getting Started</h2>")
+    assert e.html.contains("<h3 id=\"blastro-build-cli\"><code>blastro build</code> &amp; CLI</h3>")
+    assert e.html.contains("<h4 id=\"step-1-install\">Step 1: Install!</h4>")
+    assert e.html.contains("<h2 id=\"getting-started-1\">Getting Started</h2>")
+    assert e.html.contains("<h2 id=\"getting-started-2\">Getting Started</h2>")
+    assert e.html.contains("<h2 id=\"custom\">Custom Heading</h2>")
+    assert e.html.contains("<h3 data-id=\"not-an-id\" id=\"data-attr\">Data Attr</h3>")
+}
+
+test "heading_ids directly adds deterministic deduplicated ids to h2-h4 only" {
+    let raw = "<h1>Keep Plain</h1><h2>Foo &amp; Bar!</h2><h3><code>cmd</code> --flag</h3><h4>Step 1</h4><h2>Foo &amp; Bar!</h2><h2>Foo &amp; Bar!</h2><h2 id=\"same\">Same</h2><h2>Same</h2>"
+    let out = heading_ids(raw)
+    assert out.contains("<h1>Keep Plain</h1>")
+    assert out.contains("<h2 id=\"foo-bar\">Foo &amp; Bar!</h2>")
+    assert out.contains("<h3 id=\"cmd-flag\"><code>cmd</code> --flag</h3>")
+    assert out.contains("<h4 id=\"step-1\">Step 1</h4>")
+    assert out.contains("<h2 id=\"foo-bar-1\">Foo &amp; Bar!</h2>")
+    assert out.contains("<h2 id=\"foo-bar-2\">Foo &amp; Bar!</h2>")
+    assert out.contains("<h2 id=\"same\">Same</h2><h2 id=\"same-1\">Same</h2>")
+}

@@ -13,3 +13,60 @@ test "exports carry each function's own needs" {
     assert out.contains("a: f32, b: f32) {")
     assert out.contains("still: u32) needs { stage.Page } {")
 }
+
+test "parse_toolchain reads blood --version output" {
+    assert parse_toolchain("blood 0.0.30 (#b47e811c, store vintage #0a10e4f8)\n") == "0.0.30"
+    assert parse_toolchain("blood 0.0.28 (#02f0173a, store vintage #0a10e4f8)") == "0.0.28"
+    assert parse_toolchain("v0.0.22\n") == "0.0.22"
+    assert parse_toolchain("not a version") == ""
+}
+
+test "parse_ignores skips blanks and comments" {
+    let prefixes = parse_ignores("# Edge routes\n\n  /api/  \n/download/\n# /commented\n/mcp\n/search.json\n")
+    assert prefixes.len() == 4
+    assert prefixes[0] == "/api/"
+    assert prefixes[1] == "/download/"
+    assert prefixes[2] == "/mcp"
+    assert prefixes[3] == "/search.json"
+}
+
+test "load_ignore_file reads site blastro.ignore and parse_ignore_env splits csv" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("s")?
+        std.sys.write_text("s/blastro.ignore", "# edge\n/download/\n/search.json\n")?
+        let got = load_ignore_file("s")?
+        assert got.len() == 2
+        assert got.contains("/download/")
+        assert got.contains("/search.json")
+    }
+    let env = parse_ignore_env(" /api/ , /mcp , ")
+    assert env.len() == 2
+    assert env[0] == "/api/"
+    assert env[1] == "/mcp"
+}
+
+test "link checker accepts bare canonical paths, checks their anchors, and honors ignore prefixes" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("dist/overview")?
+        std.sys.Fs.make_dir_all("dist/empty")?
+        std.sys.write_text("dist/overview/index.html", "<h2 id=\"install\">Install</h2>")?
+        std.sys.write_text("dist/flat.html", "<h2 id=\"top\">Top</h2>")?
+        std.sys.write_text("dist/index.html", "<a href=\"/overview\">ok</a><a href=\"/overview#install\">ok</a><a href=\"/flat\">ok</a><a href=\"/flat#top\">ok</a><a href=\"/api/ping\">edge</a><a href=\"/mcp\">mcp</a><a href=\"/overview#missing\">bad-anchor</a><a href=\"/empty\">bad-dir</a><a href=\"/nope\">bad-404</a>")?
+        let bad = broken_with("dist", ["/api/", "/mcp"])?
+        assert bad.len() == 3
+        assert bad[0].contains("/overview#missing")
+        assert bad[1].contains("/empty")
+        assert bad[2].contains("/nope")
+    }
+}
+
+test "link checker honors star suffix patterns like *.md before query or fragment" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("dist")?
+        std.sys.write_text("dist/index.html", "<a href=\"/docs/agents.md\">ok</a><a href=\"/docs/cli.md?raw=1#top\">ok</a><a href=\"/docs/agents.mdx\">bad</a><a href=\"/docs/agents.md/sub\">bad</a>")?
+        let bad = broken_with("dist", ["*.md"])?
+        assert bad.len() == 2
+        assert bad[0].contains("/docs/agents.mdx")
+        assert bad[1].contains("/docs/agents.md/sub")
+    }
+}

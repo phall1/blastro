@@ -60,7 +60,13 @@ priv fn copy_tree(from: str, to: str, suffix: str) needs { std.sys.Fs } fails { 
 priv fn generate(site: str, plan: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError, std.Malformed } {
     let work = "$site/.blastro/work"
     let root = home()?
-    put("$work/workspace.blood", "Workspace { members: [\"app\", \"islands\", \"browser\", \"lib/*\", \"programs/*\"], toolchain: \"0.0.22\" }\n")?
+    let ws = "Workspace { members: [\"app\", \"islands\", \"browser\", \"lib/*\", \"programs/*\"], toolchain: \"${toolchain()?}\" }\n"
+    let old_ws = try { std.sys.Fs.read_text("$work/workspace.blood")? } catch { std.sys.IoError { .. } | std.Malformed { .. } => "" }
+    if !old_ws.is_empty() && old_ws != ws {
+        if std.sys.Fs.exists("$work/package.lock")? { std.sys.Fs.remove("$work/package.lock")? }
+        if std.sys.Fs.exists("$work/.blood")? { std.sys.Fs.remove_tree("$work/.blood")? }
+    }
+    put("$work/workspace.blood", ws)?
     put("$work/app/package.blood", "Package { name: \"site\", entry: \"site.main\", deps: [Dep { name: \"blastro\" }, Dep { name: \"blastro.site\", caps: [.Fs] }, Dep { name: \"islands\" }] }\n")?
     put("$work/islands/package.blood", "Package { name: \"islands\", caps: [], deps: [Dep { name: \"blastro\" }] }\n")?
     put("$work/browser/package.blood", "Package { name: \"browser\", caps: [], deps: [Dep { name: \"blastro\" }, Dep { name: \"islands\" }], ffi: Ffi { symbols: [\"blastro_step\"] } }\n")?
@@ -106,10 +112,43 @@ priv fn succeeded(status: std.sys.Exit) -> bool {
     match status { .Code { code } => code == 0, _ => false }
 }
 
-/// The installer's copy when there is one, since a fresh install often isn't on `PATH` yet.
+/// The Blood compiler to run: `$$BLOOD`, then `~/.blood/bin/blood`, then `blood` on `PATH`.
 priv fn compiler() -> str needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    if std.sys.Env.var("BLOOD") is .Some(b) && !b.is_empty() { return b.clone() }
     let installed = "${std.sys.Env.var("HOME") ?? ""}/.blood/bin/blood"
     if std.sys.Fs.exists(installed)? { installed } else { "blood" }
+}
+
+/// The Blood toolchain version to pin in generated workspaces: `$$BLASTRO_TOOLCHAIN`,
+/// or the version reported by `compiler() --version`, falling back to `"0.0.22"`.
+priv fn toolchain() -> str needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+    if std.sys.Env.var("BLASTRO_TOOLCHAIN") is .Some(t) && !t.is_empty() { return t.clone() }
+    let cmd = std.sys.command(compiler()?)
+    std.sys.arg(mut cmd, "--version")
+    let out = try {
+        let done = std.sys.Process.run_status(cmd)?
+        if succeeded(done.status) { parse_toolchain("${done.stdout}\n${done.stderr}") } else { "" }
+    } catch { std.sys.IoError { .. } => "" }
+    if out.is_empty() { "0.0.22" } else { out }
+}
+
+/// Extracts the semver token from `blood --version` output (e.g. `"blood 0.0.30 (...)"` -> `"0.0.30"`).
+pub fn parse_toolchain(output: str) -> str {
+    for raw in output.lines() {
+        let line = raw.trim()
+        if line.is_empty() { continue }
+        let rest = if line.starts_with("blood ") { line[6..line.len()].trim() } else { line }
+        let end: u64 = 0
+        while end < rest.len() {
+            let c = rest.byte(end)
+            if c == ' ' || c == '\t' || c == '(' || c == '\r' { break }
+            end += 1
+        }
+        let ver = rest[0..end].clone()
+        if ver.starts_with("v") { ver = ver[1..ver.len()].clone() }
+        if !ver.is_empty() && ver.byte(0) >= '0' && ver.byte(0) <= '9' && ver.contains(".") { return ver }
+    }
+    ""
 }
 
 priv fn blood(work: str, words: [str], plan: Plan) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError, Stop } {
@@ -170,7 +209,7 @@ priv fn build(site: str, dist: str, extra: str) needs { std.sys.Fs, std.sys.Env,
     for a in ["$site/content", next.clone(), "<link rel=\"stylesheet\" href=\"$sheet\">$extra", "$site/src"] { std.sys.arg(mut render, a) }
     let done = std.sys.Process.run_status(render)?
     if !succeeded(done.status) { fail Stop { message: "a page failed to render:\n${done.stderr}" } }
-    let bad = broken(next)?
+    let bad = broken_with(next, load_ignores(site)?)?
     if !bad.is_empty() { fail Stop { message: "broken links:\n  ${std.text.join(bad, "\n  ")}" } }
     if std.sys.Fs.exists(dist)? { std.sys.Fs.remove_tree(dist)? }
     std.sys.Fs.rename(next, dist)?
@@ -195,7 +234,10 @@ priv layer Preview(dist: str): http.App needs { std.sys.Fs } {
     fn handle(mut req: http.Request) -> http.Response {
         let path = req.param(0) ?? ""
         if path.contains("..") { return http.Response.status(404) }
-        let file = if path.is_empty() || path.ends_with("/") { "$dist/${path}index.html" } else { "$dist/$path" }
+        let file = resolve_file(dist, "/$path")
+        if file.is_empty() {
+            return try { http.Response.bytes(404, std.sys.Fs.read("$dist/404.html")?).with_content_type("text/html; charset=utf-8") } catch { std.sys.IoError { .. } => http.Response.status(404) }
+        }
         try { http.Response.bytes(200, std.sys.Fs.read(file)?).with_content_type(mime(file)) } catch {
             std.sys.IoError { .. } => try { http.Response.bytes(404, std.sys.Fs.read("$dist/404.html")?).with_content_type("text/html; charset=utf-8") } catch { std.sys.IoError { .. } => http.Response.status(404) }
         }
